@@ -899,7 +899,7 @@ ${hasPot ? `<div class="card span-6"><h2>Ton potentiel marathon</h2><div class="
 <div class="card ${hasPot ? 'span-6' : 'span-12'}"><h2>Charge d'entraînement par semaine</h2><div class="sub">Tous sports confondus · charge Garmin</div><div class="chart sm"><canvas id="cLoad"></canvas></div></div>
 ${ffHtml}
 </section>
-<section class="card" id="gpCard" data-tab="goal"><h2>Prédiction Garmin au fil du temps</h2><div class="sub">Temps marathon prédit par ta montre · plus haut = plus rapide</div>
+<section class="card" id="gpCard" data-tab="goal"><h2>Prédiction Garmin au fil du temps</h2><div class="sub">Temps marathon prédit par ta montre · plus rapide ↑ · <span style="color:var(--good-ink)">●</span> plus rapide que le relevé d'avant, <span style="color:var(--critical)">●</span> plus lent</div>
 ${gpHist.length >= 2 ? `<div class="chart sm"><canvas id="cGp"></canvas></div>
 <div class="legend"><span><span class="sw" style="background:${V('series-7')}"></span>Prédiction Garmin</span><span><span class="ln"></span>Objectif (${goalTxt})</span></div>
 <p class="note">Depuis le ${fmtDate(gpHist[0].d)} : ${(() => { const g = gpHist[0].t - gpLast.t; return Math.abs(g) < 30 ? 'stable' : `${g > 0 ? 'gagné' : 'perdu'} ${fmtDur(Math.abs(g))}`; })()} · dernière : ${fmtDur(gpLast.t)}, ${deltaHtml(gpLast.t - targetSec)}</p>`
@@ -1037,9 +1037,11 @@ data: { labels: potDates.map(fmtDM), datasets: [{ label: 'Potentiel', data: potV
 options: { interaction: hover, scales: { x: scaleX(), y: scaleY({ reverse: true, ticks: { color: C.muted, maxTicksLimit: 5, callback: (v) => fmtHMin(v) } }) },
 plugins: { tooltip: { filter: (i) => i.datasetIndex === 0, callbacks: { title: (it) => `Au ${fmtDM(potDates[it[0].dataIndex])}`, label: (c) => ` Potentiel marathon : ${fmtDur(c.raw)}` } } } } });
 if (gpHist.length >= 2) mk('cGp', { type: 'line',
-data: { labels: gpHist.map((p) => fmtDM(p.d)), datasets: [{ label: 'Prédiction Garmin', data: gpHist.map((p) => p.t), ...line(C.s7), pointRadius: 3 }, refLine(targetSec, gpHist.length, 'Objectif')] },
+data: { labels: gpHist.map((p) => fmtDM(p.d)), datasets: [{ label: 'Prédiction Garmin', data: gpHist.map((p) => p.t), ...line(C.s7), pointRadius: 5, pointHoverRadius: 7,
+// Point vert = plus rapide que le relevé précédent, rouge = plus lent, gris = premier relevé ou stable (< 5 s)
+pointBackgroundColor: gpHist.map((p, i) => { const g = i ? gpHist[i - 1].t - p.t : null; return g == null || Math.abs(g) < 5 ? C.muted : getComputedStyle(document.documentElement).getPropertyValue(g > 0 ? '--good' : '--critical').trim(); }) }, refLine(targetSec, gpHist.length, 'Objectif')] },
 options: { interaction: hover, scales: { x: scaleX(), y: scaleY({ reverse: true, ticks: { color: C.muted, maxTicksLimit: 5, callback: (v) => fmtHMin(v) } }) },
-plugins: { tooltip: { filter: (i) => i.datasetIndex === 0, callbacks: { title: (it) => fmtDate(gpHist[it[0].dataIndex].d), label: (c) => ` Prédiction : ${fmtDur(c.raw)}` } } } } });
+plugins: { tooltip: { filter: (i) => i.datasetIndex === 0, callbacks: { title: (it) => fmtDate(gpHist[it[0].dataIndex].d), label: (c) => { const i = c.dataIndex, g = i ? gpHist[i - 1].t - c.raw : null; return ` Prédiction : ${fmtDur(c.raw)}${g == null ? '' : Math.abs(g) < 5 ? ' · stable' : ` · ${g > 0 ? '−' : '+'}${fmtDur(Math.abs(g))}`}`; } } } } } });
 mk('cLoad', { type: 'bar',
 data: { labels: weekLabels.map((l) => 'Sem. ' + l), datasets: [{ label: 'Charge', data: wLoad.map(Math.round), ...bar(C.s3) }] },
 options: { interaction: hover, scales: { x: weekX(), y: scaleY({ beginAtZero: true }) },
