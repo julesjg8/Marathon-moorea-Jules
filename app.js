@@ -1161,12 +1161,12 @@ if (ds.mvact === 'cancel') { box.hidden = true; pendingMove = null; return; }
 const pb = p.r.noRoom[0] || p.r.tooClose[0];
 if (ds.mvact === 'ok' || ds.mvact === 'keep') { p.commit(); saveMoves(); return; }
 if (ds.mvact === 'remove') { p.commit(pb.item); moves[pb.item.id] = 'x'; saveMoves(); return; }
-if (ds.mvact === 'next') { p.commit(pb.item); if (!pushNext(pb.item.s)) { alert('Pas de place la semaine prochaine.'); return; } saveMoves(); return; }
+if (ds.mvact === 'next') { p.commit(pb.item); if (!pushNext(pb.item.s)) { box.innerHTML = '<p>' + 'Pas de place la semaine prochaine : tous les jours sont déjà pris.' + '</p>'; return; } saveMoves(); return; }
 return; }
 const s = allSessions[Number(ds.mv ?? ds.mvreset ?? ds.mvnext ?? ds.mvdel)]; if (!s) return;
 if (ds.mvreset != null) { delete moves[moveKey(s)]; saveMoves(); return; }
-if (ds.mvdel != null) { if (!confirm(`Supprimer « ${s.title} » de ton plan ? Tu pourras la rétablir.`)) return; moves[moveKey(s)] = 'x'; saveMoves(); return; }
-if (ds.mvnext != null) { if (!pushNext(s)) { alert('Pas de place la semaine prochaine.'); return; } saveMoves(); return; }
+if (ds.mvdel != null) { if (!mv.dataset.ok) { mv.dataset.ok = '1'; mv.textContent = 'Confirmer la suppression ?'; mv.classList.add('danger'); return; } moves[moveKey(s)] = 'x'; saveMoves(); return; }
+if (ds.mvnext != null) { if (!pushNext(s)) { const o = mv.closest('.move').querySelector('.mv-out'); o.innerHTML = '<p>' + 'Pas de place la semaine prochaine : tous les jours sont déjà pris.' + '</p>'; o.hidden = false; return; } saveMoves(); return; }
 proposeMove(s, Number(ds.to), mv.closest('.move').querySelector('.mv-out')); return;
 }
 if (t.closest('#icsBtn')) { downloadIcs(); return; }

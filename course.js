@@ -117,7 +117,7 @@
     el.addEventListener('click', function (e) {
       var b = e.target.closest('[data-crs]'); if (!b) return;
       var c = get(); if (!c) return;
-      if (b.dataset.crs === 'del') { if (!confirm('Supprimer le parcours de ce téléphone ?')) return; try { localStorage.removeItem(opts.key); } catch (err) { /* ignore */ } render(); return; }
+      if (b.dataset.crs === 'del') { if (!b.dataset.ok) { b.dataset.ok = '1'; b.textContent = 'Confirmer la suppression ?'; return; } try { localStorage.removeItem(opts.key); } catch (err) { /* ignore */ } render(); return; }
       var txt = toGpx(c), name = fileName(c);
       if (b.dataset.crs === 'share') {
         var file = typeof File === 'function' ? new File([txt], name, { type: 'application/gpx+xml' }) : null;
