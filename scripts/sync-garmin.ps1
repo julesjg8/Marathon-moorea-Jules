@@ -342,15 +342,16 @@ Write-Host 'Race predictions...'
 $preds = [ordered]@{}
 if ($old -and $old.racePredictions) { foreach ($p in $old.racePredictions) { if ($p.Count -eq 2) { $preds[[string](DateText $p[0] $fmt)] = [int]$p[1] } } }
 $addPred = { param($d, $t) if ($d -and $t -and [int]$t -gt 0) { $preds[[string](DateText $d $fmt)] = [int][math]::Round([double]$t) } }
-$prof = Get-Json '/userprofile-service/socialProfile'
-$dn = if ($prof) { $prof.displayName } else { $null }
-if ($dn) {
-  $from = $today.AddDays(-60).ToString($fmt); $to = $today.ToString($fmt)
-  $rp = Get-Json "/metrics-service/metrics/racepredictions/daily/$dn`?fromCalendarDate=$from&toCalendarDate=$to"
-  foreach ($r in @($rp)) { if ($r) { & $addPred $r.calendarDate $r.raceTimeMarathon; & $addPred $r.calendarDate $r.timeMarathon } }
-  $last = Get-Json "/metrics-service/metrics/racepredictions/latest/$dn"
-  if ($last) { & $addPred ($(if ($last.calendarDate) { $last.calendarDate } else { $to })) $last.timeMarathon }
+$from = $today.AddDays(-60).ToString($fmt); $to = $today.ToString($fmt)
+$take = { param($res) foreach ($r in @($res)) { if ($r) { $d = if ($r.calendarDate) { $r.calendarDate } else { $to }; foreach ($f in 'timeMarathon', 'raceTimeMarathon') { & $addPred $d $r.$f } } } }
+$dn = $null
+foreach ($pp in '/userprofile-service/userprofile/personal-information', '/userprofile-service/userprofile/settings', '/userprofile-service/userprofile/profile') {
+  $prof = Get-Json $pp
+  if ($prof) { $dn = @($prof.displayName, $prof.userName, $prof.userProfileId) | Where-Object { $_ } | Select-Object -First 1; if ($dn) { break } }
 }
+$paths = @("/metrics-service/metrics/racepredictions/daily?fromCalendarDate=$from&toCalendarDate=$to", '/metrics-service/metrics/racepredictions/latest')
+if ($dn) { $paths = @("/metrics-service/metrics/racepredictions/daily/$dn`?fromCalendarDate=$from&toCalendarDate=$to", "/metrics-service/metrics/racepredictions/latest/$dn") + $paths }
+foreach ($pp in $paths) { & $take (Get-Json $pp); if ($preds.Count -gt 0 -and $pp -like '*daily*') { break } }
 $predOut = @($preds.Keys | Sort-Object | ForEach-Object { , @($_, $preds[$_]) })
 Write-Host "  $($predOut.Count) prediction(s)."
 
