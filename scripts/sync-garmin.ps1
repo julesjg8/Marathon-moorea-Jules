@@ -335,6 +335,25 @@ foreach ($z in @((Get-Json '/biometric-service/heartRateZones/v2'))) {
 }
 if ($zones.Count -eq 0 -and $old -and $old.hrZones) { $zones = @($old.hrZones) }
 
+# --- Garmin marathon predictions (one per day, history kept) ----------------
+# Stored as [date, seconds]. Old days come from the previous data.json, so the history grows
+# even though Garmin only returns a limited window. A failure here never stops the sync.
+Write-Host 'Race predictions...'
+$preds = [ordered]@{}
+if ($old -and $old.racePredictions) { foreach ($p in $old.racePredictions) { if ($p.Count -eq 2) { $preds[[string](DateText $p[0] $fmt)] = [int]$p[1] } } }
+$addPred = { param($d, $t) if ($d -and $t -and [int]$t -gt 0) { $preds[[string](DateText $d $fmt)] = [int][math]::Round([double]$t) } }
+$prof = Get-Json '/userprofile-service/socialProfile'
+$dn = if ($prof) { $prof.displayName } else { $null }
+if ($dn) {
+  $from = $today.AddDays(-60).ToString($fmt); $to = $today.ToString($fmt)
+  $rp = Get-Json "/metrics-service/metrics/racepredictions/daily/$dn`?fromCalendarDate=$from&toCalendarDate=$to"
+  foreach ($r in @($rp)) { if ($r) { & $addPred $r.calendarDate $r.raceTimeMarathon; & $addPred $r.calendarDate $r.timeMarathon } }
+  $last = Get-Json "/metrics-service/metrics/racepredictions/latest/$dn"
+  if ($last) { & $addPred ($(if ($last.calendarDate) { $last.calendarDate } else { $to })) $last.timeMarathon }
+}
+$predOut = @($preds.Keys | Sort-Object | ForEach-Object { , @($_, $preds[$_]) })
+Write-Host "  $($predOut.Count) prediction(s)."
+
 # --- Write data.json --------------------------------------------------------
 # Shapes kept identical to window.GARMIN_DATA so the dashboard needs no change:
 # the paged/chunked arrays are rebuilt as a single page / single chunk.
@@ -348,6 +367,7 @@ $out = [ordered]@{
   hrvChunks     = @(, @{ hrvSummaries = @($hrv) })
   lapsVersion   = $LAPS_VERSION
   laps          = $lapsOut
+  racePredictions = @($predOut)
 }
 
 $dst = Join-Path $root 'data.json'

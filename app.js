@@ -63,6 +63,7 @@ const predSec = best ? riegel(best) : NaN;
 const gpMap = new Map();
 (Array.isArray(R.garminPredictions) ? R.garminPredictions : []).forEach((p) => { if (Array.isArray(p) && /^\d{4}-\d{2}-\d{2}$/.test(p[0]) && parseTime(p[1]) > 0) gpMap.set(p[0], parseTime(p[1])); });
 if (R.garminPredictedTime && parseTime(R.garminPredictedTime) > 0) gpMap.set(/^\d{4}-\d{2}-\d{2}$/.test(R.garminPredictedDate || '') ? R.garminPredictedDate : '', parseTime(R.garminPredictedTime));
+(Array.isArray(D.racePredictions) ? D.racePredictions : []).forEach((p) => { if (Array.isArray(p) && /^\d{4}-\d{2}-\d{2}$/.test(p[0]) && p[1] > 0) gpMap.set(p[0], p[1]); });
 let gpUser = []; try { gpUser = JSON.parse(localStorage.getItem('gpUser') || '[]'); } catch (e) { /* nothing saved */ }
 (Array.isArray(gpUser) ? gpUser : []).forEach((p) => { if (Array.isArray(p) && /^\d{4}-\d{2}-\d{2}$/.test(p[0]) && parseTime(p[1]) > 0) gpMap.set(p[0], parseTime(p[1])); });
 const gpHist = [...gpMap].filter(([d]) => d).map(([d, t]) => ({ d: new Date(d + 'T00:00:00'), t })).sort((a, b) => a.d - b.d);
