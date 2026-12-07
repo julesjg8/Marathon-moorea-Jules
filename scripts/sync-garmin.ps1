@@ -335,26 +335,6 @@ foreach ($z in @((Get-Json '/biometric-service/heartRateZones/v2'))) {
 }
 if ($zones.Count -eq 0 -and $old -and $old.hrZones) { $zones = @($old.hrZones) }
 
-# --- Garmin marathon predictions (one per day, history kept) ----------------
-# Stored as [date, seconds]. Old days come from the previous data.json, so the history grows
-# even though Garmin only returns a limited window. A failure here never stops the sync.
-Write-Host 'Race predictions...'
-$preds = [ordered]@{}
-if ($old -and $old.racePredictions) { foreach ($p in $old.racePredictions) { if ($p.Count -eq 2) { $preds[[string](DateText $p[0] $fmt)] = [int]$p[1] } } }
-$addPred = { param($d, $t) if ($d -and $t -and [int]$t -gt 0) { $preds[[string](DateText $d $fmt)] = [int][math]::Round([double]$t) } }
-$from = $today.AddDays(-60).ToString($fmt); $to = $today.ToString($fmt)
-$take = { param($res) foreach ($r in @($res)) { if ($r) { $d = if ($r.calendarDate) { $r.calendarDate } else { $to }; foreach ($f in 'timeMarathon', 'raceTimeMarathon') { & $addPred $d $r.$f } } } }
-$dn = $null
-foreach ($pp in '/userprofile-service/userprofile/personal-information', '/userprofile-service/userprofile/settings', '/userprofile-service/userprofile/profile') {
-  $prof = Get-Json $pp
-  if ($prof) { $dn = @($prof.displayName, $prof.userName, $prof.userProfileId) | Where-Object { $_ } | Select-Object -First 1; if ($dn) { break } }
-}
-$paths = @("/metrics-service/metrics/racepredictions/daily?fromCalendarDate=$from&toCalendarDate=$to", '/metrics-service/metrics/racepredictions/latest')
-if ($dn) { $paths = @("/metrics-service/metrics/racepredictions/daily/$dn`?fromCalendarDate=$from&toCalendarDate=$to", "/metrics-service/metrics/racepredictions/latest/$dn") + $paths }
-foreach ($pp in $paths) { & $take (Get-Json $pp); if ($preds.Count -gt 0 -and $pp -like '*daily*') { break } }
-$predOut = @($preds.Keys | Sort-Object | ForEach-Object { , @($_, $preds[$_]) })
-Write-Host "  $($predOut.Count) prediction(s)."
-
 # --- Write data.json --------------------------------------------------------
 # Shapes kept identical to window.GARMIN_DATA so the dashboard needs no change:
 # the paged/chunked arrays are rebuilt as a single page / single chunk.
@@ -368,7 +348,6 @@ $out = [ordered]@{
   hrvChunks     = @(, @{ hrvSummaries = @($hrv) })
   lapsVersion   = $LAPS_VERSION
   laps          = $lapsOut
-  racePredictions = @($predOut)
 }
 
 $dst = Join-Path $root 'data.json'
