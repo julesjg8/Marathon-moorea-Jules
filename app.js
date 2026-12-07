@@ -627,7 +627,20 @@ const fetched = new Date(D.fetchedAt);
 const fetchedTxt = fetched.toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
 const ageMs = Date.now() - fetched, stale = ageMs > 30 * 3600000; // synchro quotidienne à 20 h (Polynésie)
 const ago = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 1 ? 'à l\'instant' : m < 60 ? `il y a ${m} min` : m < 2880 ? `il y a ${Math.round(m / 60)} h` : `il y a ${Math.round(m / 1440)} j`; };
-const curEnd = addDays(curWeek.monday, 6);
+// Semaine affichée sur la page Plan : flèches ‹ › pour revoir les semaines passées (jusqu'à la semaine en cours).
+const dS = (d) => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+const weekBlock = (w) => { const isCur = w === curWeek; return `<div class="plan-top"><button type="button" class="wk-arr" data-wkstep="-1" aria-label="Semaine précédente" ${w.index ? '' : 'disabled'}>‹</button>
+<div class="wk-mid"><h2>${isCur ? 'Cette semaine' : `Semaine ${w.index + 1}`} · <span class="nw">${dS(w.monday)} → ${dS(addDays(w.monday, 6))}</span></h2>
+<div class="sub">${isCur ? `Semaine ${w.index + 1} sur ${plan.weeks.length} · ` : ''}${weekFlags(w)}${isCur ? '' : ' · <span class="tag">terminée</span>'}</div></div>
+<div class="tnum week-km">${fmt1(w.doneKm)} / ${w.targetKm} km${w.score ? `<span class="week-score">note ${w.score.score}/100</span>` : ''}</div>
+<button type="button" class="wk-arr" data-wkstep="1" aria-label="Semaine suivante" ${isCur ? 'disabled' : ''}>›</button>
+</div>
+${isCur ? '' : `<button type="button" class="btn sm wk-back" data-wkstep="0">Revenir à cette semaine</button>`}
+<div class="progress"><span style="width:${Math.min(100, (w.doneKm / Math.max(1, w.targetKm)) * 100)}%"></span></div>
+${isCur ? regulHtml : ''}
+<div class="sessions">${w.sessions.map((s) => sessionCard(s)).join('')}</div>
+${w.removed && w.removed.length ? `<div class="mv-removed">${w.removed.map((s) => `<span>Supprimée : <b>${esc(s.title)}</b> (${s.origDate.toLocaleDateString('fr-FR', { weekday: 'long' })})</span><button type="button" class="btn sm" data-mvundo="${esc(moveKey(s))}">Rétablir</button>`).join('')}</div>` : ''}
+<p class="note wk-hint">Touche une séance pour voir ses étapes.</p>`; };
 const weekFit = curWeek.sessions.filter((s) => !s.run && s.date >= today && s.steps && s.steps.length && s.type !== 'race');
 const dayMon = (d) => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 const weekNo = new Map(); plan.weeks.forEach((w) => w.sessions.forEach((s) => weekNo.set(s, w.index + 1)));
@@ -802,15 +815,7 @@ ${[pastTips.slice(0, 3), weekTips, trendTips].some((l) => l.length > 1) ? `<deta
 </section>
 <h1 class="tab-title" data-tab="plan">Plan d'entraînement</h1>
 <section class="card" id="week" data-tab="plan">
-<div class="plan-top">
-<div><h2>Cette semaine · du ${curWeek.monday.getDate()} au ${curEnd.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}</h2>
-<div class="sub">Semaine ${curWeek.index + 1} sur ${plan.weeks.length} · ${weekFlags(curWeek)} · touche une séance pour voir ses étapes</div></div>
-<div class="tnum week-km">${fmt1(curWeek.doneKm)} / ${curWeek.targetKm} km${curWeek.score ? `<span class="week-score">note ${curWeek.score.score}/100</span>` : ''}</div>
-</div>
-<div class="progress"><span style="width:${Math.min(100, (curWeek.doneKm / Math.max(1, curWeek.targetKm)) * 100)}%"></span></div>
-${regulHtml}
-<div class="sessions">${curWeek.sessions.map((s) => sessionCard(s)).join('')}</div>
-${curWeek.removed && curWeek.removed.length ? `<div class="mv-removed">${curWeek.removed.map((s) => `<span>Supprimée : <b>${esc(s.title)}</b> (${s.origDate.toLocaleDateString('fr-FR', { weekday: 'long' })})</span><button type="button" class="btn sm" data-mvundo="${esc(moveKey(s))}">Rétablir</button>`).join('')}</div>` : ''}
+<div id="wk-box">${weekBlock(curWeek)}</div>
 <div class="pace-strip tnum"><span class="ps-k">Tes allures</span>${[
 ['Footing', hrEasy ? `${hrEasy.lo}-${hrEasy.hi} bpm` : `${fmtPace(R2.easy.fast)}-${fmtPace(R2.easy.slow)}`],
 ['Endurance active', `${fmtPace(R2.long.fast)}-${fmtPace(R2.long.slow)}`], ['Soutenue', `${fmtPace(R2.sout.fast)}-${fmtPace(R2.sout.slow)}`],
@@ -1118,6 +1123,10 @@ const calStop = () => { calPick = null; app.querySelectorAll('.cal-d.drop').forE
 const cal = app.querySelector('#cal'); if (cal) cal.classList.remove('picking'); const bar = app.querySelector('.cal-pick'); if (bar) bar.hidden = true; };
 const calDrop = (cell) => { const s = calPick; if (!s || !cell.classList.contains('drop')) return false; const w = weekOfS(s), to = dayIn(w, new Date(cell.dataset.day + 'T12:00:00'));
 calStop(); proposeMove(s, to, app.querySelector('.cal-out')); const out = app.querySelector('.cal-out'); if (!out.hidden) out.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return true; };
+let wkShown = curWeek.index;
+app.addEventListener('click', (e) => { const ws = e.target.closest('[data-wkstep]'); if (!ws) return;
+const n = +ws.dataset.wkstep; wkShown = n ? Math.max(0, Math.min(curWeek.index, wkShown + n)) : curWeek.index;
+const box = document.getElementById('wk-box'); box.innerHTML = weekBlock(plan.weeks[wkShown]); if (!n) box.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
 app.addEventListener('click', (e) => { const t = e.target;
 if (calSkipClick) { calSkipClick = false; e.preventDefault(); e.stopPropagation(); return; }
 if (t.closest('[data-calcancel]')) { calStop(); e.stopPropagation(); return; }
