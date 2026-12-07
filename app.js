@@ -63,6 +63,9 @@ const predSec = best ? riegel(best) : NaN;
 const gpMap = new Map();
 (Array.isArray(R.garminPredictions) ? R.garminPredictions : []).forEach((p) => { if (Array.isArray(p) && /^\d{4}-\d{2}-\d{2}$/.test(p[0]) && parseTime(p[1]) > 0) gpMap.set(p[0], parseTime(p[1])); });
 if (R.garminPredictedTime && parseTime(R.garminPredictedTime) > 0) gpMap.set(/^\d{4}-\d{2}-\d{2}$/.test(R.garminPredictedDate || '') ? R.garminPredictedDate : '', parseTime(R.garminPredictedTime));
+(Array.isArray(window.GP_SHARED) ? window.GP_SHARED : []).forEach((p) => { if (Array.isArray(p) && /^\d{4}-\d{2}-\d{2}$/.test(p[0]) && parseTime(p[1]) > 0) gpMap.set(p[0], parseTime(p[1])); });
+let gpNote = { txt: 'Partagée avec tes autres appareils. Même date = valeur remplacée.' };
+try { const n = JSON.parse(sessionStorage.getItem('gpNote') || 'null'); sessionStorage.removeItem('gpNote'); if (n && n.txt) gpNote = n; } catch (e) { /* default note */ }
 let gpUser = []; try { gpUser = JSON.parse(localStorage.getItem('gpUser') || '[]'); } catch (e) { /* nothing saved */ }
 (Array.isArray(gpUser) ? gpUser : []).forEach((p) => { if (Array.isArray(p) && /^\d{4}-\d{2}-\d{2}$/.test(p[0]) && parseTime(p[1]) > 0) gpMap.set(p[0], parseTime(p[1])); });
 const gpHist = [...gpMap].filter(([d]) => d).map(([d, t]) => ({ d: new Date(d + 'T00:00:00'), t })).sort((a, b) => a.d - b.d);
@@ -878,7 +881,7 @@ ${garminPred ? deltaHtml(garminPred - targetSec) : '<span class="note">À rensei
 ${gpHist.length ? `<div class="gp-hist" aria-label="Suivi de la prédiction Garmin">${gpHist.slice(-6).map((p, i, a) => { const prev = i ? a[i - 1].t : (gpHist.length > a.length ? gpHist[gpHist.length - a.length - 1].t : null); const g = prev != null ? prev - p.t : null;
 return `<span class="gp"><span>${fmtDM(p.d)}</span><b class="tnum">${fmtDur(p.t)}</b>${g == null ? '<i>1er relevé</i>' : `<i class="${g >= 0 ? 'ok' : 'ko'}">${Math.abs(g) < 5 ? 'stable' : `${g > 0 ? '−' : '+'}${fmtDur(Math.abs(g))}`}</i>`}</span>`; }).join('')}</div>
 ` : ''}
-<form class="gp-add" id="gpForm"><span class="k">Prédiction du jour</span><input type="date" name="d" value="${dayKey(today)}" aria-label="Date du relevé"><input type="text" name="t" placeholder="4:14:54" autocomplete="off" autocapitalize="off" aria-label="Temps prédit (h:mm:ss)" required><button type="submit" class="btn primary">Ajouter</button><span class="note gp-msg">Enregistré sur ce téléphone. Même date = valeur remplacée.</span></form>
+<form class="gp-add" id="gpForm"><span class="k">Prédiction du jour</span><input type="date" name="d" value="${dayKey(today)}" aria-label="Date du relevé"><input type="text" name="t" placeholder="4:14:54" autocomplete="off" autocapitalize="off" aria-label="Temps prédit (h:mm:ss)" required><button type="submit" class="btn primary">Ajouter</button><span class="note gp-msg${gpNote.err ? ' err' : ''}">${esc(gpNote.txt)}</span></form>
 ${semiHtml}
 ${thr ? `<div class="goal-row"><span class="k">Potentiel d'après ton seuil<br><span class="note">seuil ${fmtPace(thr.fast)}-${fmtPace(thr.slow)}/km à ${fmt0(thrRef.hr)} bpm</span></span>
 <span class="r"><span class="v tnum">${fmtDur(thrPotential)}</span><br>${deltaHtml(thrPotential - targetSec)}</span></div>`
@@ -1108,7 +1111,9 @@ const t = parts.length === 2 ? raw + ':00' : raw;
 if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !/^\d{1,2}:\d{2}:\d{2}$/.test(t) || parseTime(t) < 7200 || parseTime(t) > 28800) { msg.textContent = 'Format attendu : 4:14:54 (entre 2 h et 8 h).'; msg.classList.add('err'); return; }
 const list = (Array.isArray(gpUser) ? gpUser : []).filter((x) => x[0] !== d); list.push([d, t]);
 try { localStorage.setItem('gpUser', JSON.stringify(list)); } catch (err) { msg.textContent = 'Impossible d\'enregistrer (navigation privée ?).'; msg.classList.add('err'); return; }
-location.hash = '#goal'; location.reload();
+msg.classList.remove('err'); msg.textContent = 'Envoi vers tes autres appareils…'; f.querySelector('button').disabled = true;
+const done = (r) => { try { sessionStorage.setItem('gpNote', JSON.stringify(r)); } catch (err) { /* no message then */ } location.hash = '#goal'; location.reload(); };
+(window.pushGpPreds ? window.pushGpPreds() : Promise.resolve(null)).then(done, () => done(null));
 });
 // Déplacer depuis le calendrier : appui long (iPhone), ctrl-clic ou glisser-déposer (ordinateur), puis le nouveau jour.
 let calPick = null, calSkipClick = false, calTimer = null;

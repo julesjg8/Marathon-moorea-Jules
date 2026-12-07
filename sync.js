@@ -96,4 +96,48 @@
   };
 
   document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('#syncBtn')) run(); });
+
+  // ----- Garmin predictions: share the ones noted on this phone with every device -----
+  // predictions.json in the repository holds [date, 'h:mm:ss'] pairs. Any entry in this phone's
+  // gpUser that is missing or different there is written through the contents API (needs the
+  // key's "Contents: Read and write" permission). Runs after "Ajouter" and at each opening, so
+  // an entry noted offline goes out the next time the app is opened with a connection.
+  var FILE = 'https://api.github.com/repos/' + REPO + '/contents/predictions.json';
+  var local = function () { try { var a = JSON.parse(localStorage.getItem('gpUser') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+  var missing = function (shared) {
+    var m = {}; (shared || []).forEach(function (p) { m[p[0]] = p[1]; });
+    return local().filter(function (p) { return Array.isArray(p) && m[p[0]] !== p[1]; });
+  };
+  var b64 = function (t) { return btoa(unescape(encodeURIComponent(t))); };
+  var unb64 = function (t) { return decodeURIComponent(escape(atob(t.replace(/\s/g, '')))); };
+  window.pushGpPreds = function () {
+    var k = getKey();
+    if (!missing(window.GP_SHARED).length) return Promise.resolve(null);
+    if (!k) return Promise.resolve({ txt: 'Enregistrée sur ce téléphone seulement : active « Synchroniser maintenant » pour la partager.', err: true });
+    var attempt = function (n) {
+      return gh(FILE + '?ref=main', k).then(function (r) {
+        if (r.status === 404) return { sha: null, list: [] };
+        if (!r.ok) throw r.status;
+        return r.json().then(function (j) { var l = []; try { l = JSON.parse(unb64(j.content)); } catch (e) { /* rebuilt below */ } return { sha: j.sha, list: Array.isArray(l) ? l : [] }; });
+      }).then(function (cur) {
+        var add = missing(cur.list);
+        if (!add.length) return null;
+        var m = {}; cur.list.concat(add).forEach(function (p) { m[p[0]] = p[1]; });
+        var out = Object.keys(m).sort().map(function (d) { return [d, m[d]]; });
+        var body = { message: 'Prédiction Garmin ' + add.map(function (p) { return p[0]; }).join(', '), content: b64(JSON.stringify(out) + '\n'), branch: 'main' };
+        if (cur.sha) body.sha = cur.sha;
+        return gh(FILE, k, { method: 'PUT', body: JSON.stringify(body) }).then(function (r) {
+          if (r.ok) { window.GP_SHARED = out; return { txt: 'Enregistrée ✓ — visible sur tes autres appareils d\'ici 1 à 2 min.' }; }
+          if ((r.status === 409 || r.status === 422) && n < 2) return attempt(n + 1); // someone wrote in between
+          throw r.status;
+        });
+      });
+    };
+    return attempt(0).catch(function (st) {
+      if (st === 403 || st === 401) return { txt: 'Enregistrée sur ce téléphone. Pour la partager, ajoute la permission « Contents : Read and write » à ta clé GitHub.', err: true };
+      return { txt: 'Enregistrée sur ce téléphone. Pas de connexion : elle partira à la prochaine ouverture.', err: true };
+    });
+  };
+  // Catch up at opening (entries noted offline, or before this feature existed)
+  setTimeout(function () { if (window.GP_READY) window.GP_READY.then(function () { window.pushGpPreds(); }); }, 3000);
 })();
