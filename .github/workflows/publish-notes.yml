@@ -1,0 +1,28 @@
+name: Publier les notes
+# Prédictions et ressentis envoyés par l'app : on republie seulement le site, sans contacter Garmin.
+# Plusieurs notes d'affilée = seule la dernière publication est gardée.
+on:
+  push:
+    branches: [main]
+    paths: [predictions.json, feel.json]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: publish-notes
+  cancel-in-progress: true
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - id: deploy
+        uses: actions/deploy-pages@v4

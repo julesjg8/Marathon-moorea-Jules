@@ -8,6 +8,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    # Notes envoyées par l'app : publiées par publish-notes.yml, sans relancer Garmin.
+    paths-ignore: [predictions.json, feel.json]
 permissions:
   contents: write
   pages: write
