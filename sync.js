@@ -140,4 +140,38 @@
   };
   // Catch up at opening (entries noted offline, or before this feature existed)
   setTimeout(function () { if (window.GP_READY) window.GP_READY.then(function () { window.pushGpPreds(); }); }, 3000);
+
+  // ----- Session feelings: same idea, feel.json holds { sessionKey: 'facile'|'bien'|... } -----
+  // This device's changes wait in feelOps (value, or null for a removal) until GitHub has them.
+  var FEEL = 'https://api.github.com/repos/' + REPO + '/contents/feel.json';
+  var readObj = function (k) { try { var o = JSON.parse(localStorage.getItem(k) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } };
+  var feelBusy = null;
+  window.pushFeel = function () {
+    var k = getKey(), ops = readObj('feelOps');
+    if (!k || !Object.keys(ops).length) return Promise.resolve();
+    if (feelBusy) return feelBusy.then(window.pushFeel);
+    var attempt = function (n) {
+      return gh(FEEL + '?ref=main', k).then(function (r) {
+        if (r.status === 404) return { sha: null, obj: {} };
+        if (!r.ok) throw r.status;
+        return r.json().then(function (j) { var o = {}; try { o = JSON.parse(unb64(j.content)) || {}; } catch (e) { /* rebuilt */ } return { sha: j.sha, obj: o }; });
+      }).then(function (cur) {
+        var o = cur.obj; Object.keys(ops).forEach(function (x) { if (ops[x]) o[x] = ops[x]; else delete o[x]; });
+        var body = { message: 'Ressentis', content: b64(JSON.stringify(o) + '\n'), branch: 'main' };
+        if (cur.sha) body.sha = cur.sha;
+        return gh(FEEL, k, { method: 'PUT', body: JSON.stringify(body) }).then(function (r) {
+          if (r.ok) {
+            var now = readObj('feelOps'); Object.keys(ops).forEach(function (x) { if (now[x] === ops[x]) delete now[x]; });
+            try { localStorage.setItem('feelOps', JSON.stringify(now)); } catch (e) { /* kept for next time */ }
+            return;
+          }
+          if ((r.status === 409 || r.status === 422) && n < 2) return attempt(n + 1);
+          throw r.status;
+        });
+      });
+    };
+    feelBusy = attempt(0).catch(function () { /* stays queued for the next opening */ }).then(function () { feelBusy = null; });
+    return feelBusy;
+  };
+  setTimeout(function () { if (window.FEEL_READY) window.FEEL_READY.then(function () { window.pushFeel(); }); }, 4000);
 })();

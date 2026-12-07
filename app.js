@@ -172,6 +172,12 @@ for (let w = 0; w < curWeekIdx; w++) if (weekRuns(addDays(planStartMon, w * 7)).
 const SC = window.SessionScore;
 const levels = [];
 let feel = {}; try { feel = JSON.parse(localStorage.getItem('feel') || '{}') || {}; } catch (e) { /* nothing saved */ }
+// Shared copy (feel.json) wins, then this device's changes not sent yet (feelOps) on top.
+if (window.FEEL_SHARED) { let ops = {}; try { ops = JSON.parse(localStorage.getItem('feelOps') || '{}') || {}; } catch (e) { /* none */ }
+// First time: feelings noted before sharing existed are queued so they are not lost.
+if (!localStorage.getItem('feelMigrated')) { Object.keys(feel).forEach((k) => { if (!(k in ops) && !(k in window.FEEL_SHARED)) ops[k] = feel[k]; }); try { localStorage.setItem('feelOps', JSON.stringify(ops)); localStorage.setItem('feelMigrated', '1'); } catch (e) { /* private mode */ } }
+feel = Object.assign({}, window.FEEL_SHARED); Object.keys(ops).forEach((k) => { if (ops[k]) feel[k] = ops[k]; else delete feel[k]; });
+try { localStorage.setItem('feel', JSON.stringify(feel)); } catch (e) { /* private mode */ } }
 const feelKey = (s) => `${dayKey(s.origDate || s.date)}|${s.type}`;
 // Séances déplacées par l'utilisateur : { "jourPrévu|type": index du jour dans la semaine (0 = lundi) }.
 let moves = {}; try { moves = JSON.parse(localStorage.getItem('moves') || '{}') || {}; } catch (e) { /* nothing saved */ }
@@ -1191,7 +1197,8 @@ if (fo) {
 const s = allSessions[Number(fo.dataset.feel)]; if (!s) return;
 const k = feelKey(s), v = feel[k] === fo.dataset.v ? null : fo.dataset.v;
 if (v) feel[k] = v; else delete feel[k];
-try { localStorage.setItem('feel', JSON.stringify(feel)); } catch (err) { /* private mode */ }
+try { localStorage.setItem('feel', JSON.stringify(feel)); const ops = JSON.parse(localStorage.getItem('feelOps') || '{}') || {}; ops[k] = v; localStorage.setItem('feelOps', JSON.stringify(ops)); } catch (err) { /* private mode */ }
+if (window.pushFeel) window.pushFeel();
 app.querySelectorAll(`.feel-o[data-feel="${fo.dataset.feel}"]`).forEach((b) => { const on = b.dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
 // Une note de la semaine passée change l'ajustement de cette semaine : on recalcule.
 if (plan.weeks.findIndex((w) => w.sessions.includes(s)) === curWeekIdx - 1) { location.hash = '#plan'; setTimeout(() => location.reload(), 250); }
