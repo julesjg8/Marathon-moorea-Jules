@@ -94,6 +94,9 @@ return t >= 1200 ? { run: r, ...summarize(pick) } : null; };
 const efforts = runs.map(best20).filter(Boolean);
 const thrRef = efforts.filter((e) => e.run._date >= addDays(today, -83)).reduce((b, e) => (!b || e.pace < b.pace ? e : b), null);
 const thr = thrRef ? { fast: thrRef.pace + 2, slow: thrRef.pace + 12, mid: thrRef.pace + 7 } : null;
+// FC au seuil : moyenne des 3 meilleures séances au seuil des 12 dernières semaines (une seule peut être faussée).
+const thrTop = thrRef ? efforts.filter((e) => e.run._date >= addDays(today, -83) && e.pace <= thrRef.pace + 10).sort((a, b) => a.pace - b.pace).slice(0, 3) : [];
+const thrHr = thrTop.length ? Math.round(avg(thrTop.map((e) => e.hr))) : 0;
 const thrPotential = thr ? thr.mid * 1.10 * R.distanceKm : NaN;
 const fitRaw = thr ? thrPotential : isFinite(predSec) && garminPred ? (predSec + garminPred) / 2 : isFinite(predSec) ? predSec : garminPred || targetSec * 1.06;
 const fitnessSec = Math.max(targetSec, fitRaw);
@@ -204,8 +207,13 @@ return { level: 0, force: false };
 };
 const scoreMemo = new Map();
 let curRanges = null;
+// Sorties comparables avant celle-ci (6 semaines), de la plus récente à la plus ancienne : longues entre elles, footings entre eux.
+const prevLike = (s, r) => (s.type !== 'long' && s.type !== 'easy' ? [] : runs.filter((x) => x._date < r._date && x._date >= addDays(r._date, -42) && LAPS[x.activityId]
+&& (km(x.distance) >= 10) === (s.type === 'long') && !(x.elevationGain > 15 * km(x.distance))
+&& (s.type === 'long' || !LAPS[x.activityId].some(([t, d]) => d >= 200 && t / (d / 1000) < 345)))
+.sort((a, b) => b._date - a._date).map((x) => LAPS[x.activityId]));
 const scoreOf = (s, r) => { if (!SC) return null; const k = `${r.activityId}|${s.title}|${s.km}|${Math.round(s.sec)}`;
-if (!scoreMemo.has(k)) scoreMemo.set(k, SC.score(s, r, LAPS[r.activityId], { paceAtHr, zones: runZones, ranges: curRanges })); return scoreMemo.get(k); };
+if (!scoreMemo.has(k)) scoreMemo.set(k, SC.score(s, r, LAPS[r.activityId], { paceAtHr, zones: runZones, ranges: curRanges, thrHr, prev: prevLike(s, r) })); return scoreMemo.get(k); };
 const fitOf = (s, r) => { const sc = scoreOf(s, r);
 return (sc ? sc.total : 50) - Math.min(60, 35 * Math.abs(Math.log(r.duration / s.sec))) + (dayKey(r._date) === dayKey(s.date) ? 12 : 0); };
 const pairUp = (sessions, pool) => { let best = { v: -1, pick: [] };
@@ -368,7 +376,7 @@ const status = r ? `<span class="s-status ok">✓ Fait ${fmtDate(r._date)} · ${
 : isNext ? '<span class="s-status next">▶ Prochaine séance</span>' : '';
 const sc = s.score;
 const scClass = sc ? scCls(sc.total) : '';
-const scoreBadge = sc ? `<span class="s-score">${ring(sc.total)}<span><b>${sc.label}</b><small>note sur 100</small></span></span>` : '';
+const scoreBadge = sc ? `<span class="vd"><span class="vd-h"><b>${esc(sc.verdict.head)}</b><small class="tnum">${sc.total}/100</small></span>${sc.verdict.rows.map((x) => `<span class="vd-r"><span>${esc(x.name)}</span><b class="tnum">${esc(x.val)}</b>${x.note ? `<small class="${x.cls || ''}">${esc(x.note)}</small>` : ''}</span>`).join('')}${sc.verdict.todo ? `<span class="vd-t">${esc(sc.verdict.todo)}</span>` : ''}</span>` : '';
 const scoreDetail = sc ? `<div class="score-detail"><div class="score-title">Analyse de la séance · <b>${sc.total}/100</b>${sc.approx ? ' <span class="note">(estimation, détail des tours indisponible)</span>' : ''}</div>
 ${sc.parts.map((p) => `<div class="score-row"><span class="score-name">${p.name}</span><span class="score-bar"><i class="${scClass}" style="width:${Math.round((p.pts / p.max) * 100)}%"></i></span><span class="score-pts tnum">${p.pts}/${p.max}</span><span class="score-txt">${esc(p.txt)}</span></div>`).join('')}</div>` : '';
 const hasSteps = s.steps.length > 0;
@@ -382,7 +390,6 @@ ${profileHtml(s)}
 <span class="s-desc">${esc(s.desc)}</span>
 ${status}
 ${scoreBadge}
-${sc ? `<span class="s-sum">${esc(sc.summary)}</span>` : ''}
 ${hasSteps ? `<span class="s-more">${sc ? 'Analyse et étapes de la séance' : 'Étapes de la séance'}</span>` : ''}
 </button>
 ${feelHtml(s, i)}
@@ -515,7 +522,7 @@ if (!out.length) out.push({ t: `Signaux au vert${pSleep.length ? ` : ${hm(avg(pS
 const trainingTips = (() => { const out = [];
 if (!pRuns.length) out.push({ t: `Aucune course la semaine dernière${lastRun && lastRun._date < prevMon ? ` : ta dernière sortie datait du ${fmtDate(lastRun._date).replace(/\.$/, '')}` : ''}.`, d: `Reprends avec les 3 séances prévues, sans chercher à rattraper. Sur la séance de qualité, reste à ${fmtPace(paces.threshold.fast)}-${fmtPace(paces.threshold.slow)}/km même si ça paraît facile : tes jambes ont perdu un peu de rythme.` });
 if (prevPlanWeek && prevPlanWeek.doneCount < 2) out.push({ t: `${prevPlanWeek.doneCount} séance sur ${prevPlanWeek.sessions.length} la semaine dernière.`, d: 'La régularité compte plus que n\'importe quelle séance. Si tu dois en sauter une cette semaine, saute le footing, jamais la sortie longue.' });
-if (isFinite(pEasy) && pEasy < EASY_TARGET - 0.15) out.push({ t: `${Math.round(pEasy * 100)} % de ton temps de course en zones 1-2, pour environ ${Math.round(EASY_TARGET * 100)} % visés.`, d: `Avec 3 sorties par semaine, pas besoin de 80 %, mais la sortie longue doit rester majoritairement facile. Garde sa partie endurance sous ${hrCap ? hrCap - 6 : 160} bpm, et les blocs soutenus sous ${runZones && runZones.zone4Floor ? runZones.zone4Floor : 166} bpm.` });
+if (isFinite(pEasy) && pEasy < EASY_TARGET - 0.15) out.push({ t: `${Math.round(pEasy * 100)} % de ton temps de course en zones 1-2, pour environ ${Math.round(EASY_TARGET * 100)} % visés.`, d: `Avec 3 sorties par semaine, pas besoin de 80 %, mais la sortie longue doit rester majoritairement facile. Garde sa partie endurance sous ${hrCap ? hrCap + 1 : 164} bpm${hrCap && thrHr > hrCap + 5 ? `, et les blocs soutenus entre ${hrCap + 1} et ${thrHr - 1} bpm` : ''}.` });
 if (prev3 > 5 && pKm > prev3 * 1.3) out.push({ t: `${fmt0(pKm)} km la semaine dernière, contre ${fmt0(prev3)} km en moyenne avant.`, d: 'C\'est une hausse rapide. Tiens-toi au volume prévu cette semaine, sans rien ajouter, pour laisser tes tendons s\'adapter.' });
 const longDone = Math.max(0, ...pRuns.map((r) => km(r.distance)));
 if (prevPlanWeek && longDone < prevPlanWeek.longKm * 0.8 && prevPlanWeek.longKm) out.push({ t: `Ta plus longue sortie a fait ${fmt1(longDone)} km pour ${prevPlanWeek.longKm} prévus.`, d: 'La sortie longue est la séance clé du marathon. Cette semaine, protège-la : bloque le créneau et pars lentement.' });
@@ -603,7 +610,7 @@ const inDays = (d) => { const n = Math.round((d - today) / DAY); return n === 1 
 const todayCard = (() => {
 if (runToday) { const s = doneTodayS;
 return { title: s ? `Séance faite · ${esc(s.title)}` : 'Sortie faite',
-sub: `${fmt1(km(runToday.distance))} km en ${fmtDur(runToday.duration)} (${fmtPace(runToday.duration / km(runToday.distance))}/km)${s && s.score ? ` · note <b>${s.score.total}/100</b>, ${s.score.label.toLowerCase()}<br>${esc(s.score.summary)}` : ''}`,
+sub: `${fmt1(km(runToday.distance))} km en ${fmtDur(runToday.duration)} (${fmtPace(runToday.duration / km(runToday.distance))}/km)${s && s.score ? ` · ${s.score.total}/100<br><b>${esc(s.score.verdict.head)}</b> ${esc(s.score.verdict.todo)}` : ''}`,
 btn: s ? `<button type="button" class="btn" data-goto="${allSessions.indexOf(s)}">Voir l'analyse</button>` : '' }; }
 if (todayS) { const kt = keyTarget(todayS);
 return { title: esc(todayS.title), sub: `${typeLabel[todayS.type]} · ≈ ${fmt1(todayS.km)} km · ${fmtHM(todayS.sec)}${kt ? ' · ' + kt : ''}`,
@@ -614,7 +621,7 @@ return { title: 'Repos', sub: 'Pas de course prévue. Marche, mobilité ou 20 mi
 const lastDone = allSessions.filter((s) => s.run && s.score && s.run._date < today).pop();
 const homeWeek = `<div class="home-week"><a href="#week" data-nav="week"><span>Semaine ${curWeek.index + 1}</span><b class="tnum">${fmt1(curWeek.doneKm)} / ${curWeek.targetKm} km</b></a>
 <a href="#week" data-nav="week"><span>Renfo</span><b class="tnum">${strengthN}/${STRENGTH_GOAL}</b></a>
-${lastDone ? `<button type="button" class="last" data-goto="${allSessions.indexOf(lastDone)}"><span>Dernière séance · ${esc(fmtDate(lastDone.run._date))}</span><b>${esc(lastDone.title)} · <span class="tnum">${lastDone.score.total}/100</span></b><small>${esc(lastDone.score.summary)}</small></button>` : ''}</div>`;
+${lastDone ? `<button type="button" class="last" data-goto="${allSessions.indexOf(lastDone)}"><span>Dernière séance · ${esc(fmtDate(lastDone.run._date))}</span><b>${esc(lastDone.title)} · <span class="tnum">${lastDone.score.total}/100</span></b><small>${esc(lastDone.score.verdict.head)} ${esc(lastDone.score.verdict.todo)}</small></button>` : ''}</div>`;
 const due = allSessions.filter((s) => s.type !== 'race' && (s.run || s.missed || s.late)), dueDone = due.filter((s) => s.run).length;
 const potN = clamp0(NW + 8, 12, 30);
 const potDates = Array.from({ length: potN }, (_, i) => { const d = addDays(thisMon, 6 - 7 * (potN - 1 - i)); return d > today ? today : d; });
