@@ -71,7 +71,7 @@
   var waitForData = function (t0) {
     var start = Date.now();
     var tick = function () {
-      fetch('data.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      window.loadShared('data.json').then(function (d) {
         if (d && d.fetchedAt && d.fetchedAt !== t0) { setState(true, 'Nouvelles données !'); location.reload(); return; }
         next();
       }, next);
@@ -127,7 +127,7 @@
         var body = { message: 'Prédiction Garmin ' + add.map(function (p) { return p[0]; }).join(', '), content: b64(JSON.stringify(out) + '\n'), branch: 'main' };
         if (cur.sha) body.sha = cur.sha;
         return gh(FILE, k, { method: 'PUT', body: JSON.stringify(body) }).then(function (r) {
-          if (r.ok) { window.GP_SHARED = out; return { txt: 'Enregistrée ✓ — visible sur tes autres appareils d\'ici 1 à 2 min.' }; }
+          if (r.ok) { window.GP_SHARED = out; return { txt: 'Enregistrée ✓ — visible sur tes autres appareils d\'ici 5 min.' }; }
           if ((r.status === 409 || r.status === 422) && n < 2) return attempt(n + 1); // someone wrote in between
           throw r.status;
         });

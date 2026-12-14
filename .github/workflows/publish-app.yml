@@ -1,21 +1,22 @@
-name: Publier les notes
-# Prédictions et ressentis envoyés par l'app : on republie seulement le site, sans contacter Garmin.
-# Plusieurs notes d'affilée = seule la dernière publication est gardée.
+name: Publier l'app
+# Seulement quand le code change. Les données (data.json, predictions.json, feel.json) sont lues
+# directement dans le dépôt par l'app : une synchro ou un ressenti ne republie jamais le site.
 on:
+  workflow_dispatch:
   push:
     branches: [main]
-    paths: [predictions.json, feel.json]
+    paths-ignore: [data.json, predictions.json, feel.json, 'scripts/**']
 permissions:
   contents: read
   pages: write
   id-token: write
 concurrency:
-  group: publish-notes
-  cancel-in-progress: true
+  group: publish-app
+  cancel-in-progress: false
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
