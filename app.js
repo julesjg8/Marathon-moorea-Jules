@@ -960,6 +960,13 @@ const weekX = () => { const x = scaleX(); x.ticks.callback = (v) => weekLabels[v
 const bar = (color) => ({ backgroundColor: color, hoverBackgroundColor: color, borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: false, maxBarThickness: 22, categoryPercentage: 0.8, barPercentage: 0.9 });
 const line = (color) => ({ borderColor: color, backgroundColor: color, borderWidth: 2, pointRadius: 4, pointHoverRadius: 6, pointBorderColor: C.surface, pointBorderWidth: 2, tension: 0.25, spanGaps: true });
 const thin = (color) => ({ borderColor: color, backgroundColor: color, borderWidth: 2, pointRadius: 0, pointHoverRadius: 5, spanGaps: true, tension: 0.3 });
+// Style « dégradé » (1.13) : barres qui pâlissent vers le bas, zone qui s'efface sous les courbes. Couleurs inchangées.
+const hexA = (c, a) => { const m = /^#([0-9a-f]{6})$/i.exec(c); if (!m) return c; const n = parseInt(m[1], 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+const grad = (color, a0, a1) => (ctx) => { const { ctx: g, chartArea: a } = ctx.chart; if (!a) return hexA(color, a0); const lg = g.createLinearGradient(0, a.top, 0, a.bottom); lg.addColorStop(0, hexA(color, a0)); lg.addColorStop(1, hexA(color, a1)); return lg; };
+const barG = (color) => ({ ...bar(color), backgroundColor: grad(color, 1, 0.18), hoverBackgroundColor: grad(color, 1, 0.35), borderRadius: { topLeft: 5, topRight: 5 } });
+// fill 'start' : la zone part toujours vers le bas du graphique, même sur un axe inversé (allure, temps).
+const lineG = (color, base = line) => ({ ...base(color), fill: 'start', backgroundColor: grad(color, 0.38, 0), pointBackgroundColor: color });
+const lastOnly = (r) => (ctx) => (ctx.dataIndex === ctx.dataset.data.length - 1 ? r : 0);
 const refLine = (value, n, label) => ({ type: 'line', label, data: Array(n).fill(value), borderColor: C.muted, borderDash: [5, 4], borderWidth: 1.5, pointRadius: 0, pointHoverRadius: 0, fill: false });
 const hover = { mode: 'index', intersect: false };
 const fmtHMin = (s) => { const m = Math.round(s / 60); return `${Math.floor(m / 60)} h ${pad(m % 60)}`; };
@@ -993,7 +1000,7 @@ data: { labels: d60Labels, datasets: [
 options: { interaction: hover, scales: { x: scaleX(), y: scaleY() },
 plugins: { tooltip: { filter: (i) => i.datasetIndex === 2, callbacks: { label: (c) => { const lo = hrvLow[c.dataIndex], hi = hrvHigh[c.dataIndex]; return ` ${c.raw} ms${lo && hi ? ` (normale ${lo}–${hi})` : ''}`; } } } } } });
 mk('cRhr', { type: 'line',
-data: { labels: d60Labels, datasets: [{ label: 'FC repos', data: rhr, ...thin(C.serious) }] },
+data: { labels: d60Labels, datasets: [{ label: 'FC repos', data: rhr, ...lineG(C.serious, thin) }] },
 options: { interaction: hover, scales: { x: scaleX(), y: scaleY({ reverse: true }) }, plugins: { tooltip: { callbacks: { label: (c) => ` ${c.raw} bpm` } } } } });
 // Sommeil : zone grise pour les 3 semaines passées, trait pointillé, puis cette semaine.
 const slZones = { id: 'slZones', beforeDatasetsDraw(ch) { const { ctx, chartArea: a, scales: { x } } = ch; const mid = (x.getPixelForValue(2) + x.getPixelForValue(3)) / 2, l = x.getPixelForValue(0) - (x.getPixelForValue(1) - x.getPixelForValue(0)) / 2;
@@ -1026,27 +1033,27 @@ Chart.defaults.maintainAspectRatio = false;
 Object.assign(Chart.defaults.plugins.tooltip, { backgroundColor: C.tip, borderColor: C.axis, borderWidth: 1, titleColor: C.text, bodyColor: C.text2, padding: 10, cornerRadius: 8, displayColors: true, boxPadding: 4 });
 mk('cPlan', { type: 'bar',
 data: { labels: plan.weeks.map((w) => fmtDM(w.monday)), datasets: [
-{ label: 'Prévu', data: plan.weeks.map((w) => w.targetKm), ...bar(C.neutral), maxBarThickness: 14 },
-{ label: 'Réalisé', data: plan.weeks.map((w) => (w.index <= curWeek.index ? Math.round(w.doneKm * 10) / 10 : null)), ...bar(C.accent), maxBarThickness: 14 }
+{ label: 'Prévu', data: plan.weeks.map((w) => w.targetKm), ...barG(C.neutral), maxBarThickness: 14 },
+{ label: 'Réalisé', data: plan.weeks.map((w) => (w.index <= curWeek.index ? Math.round(w.doneKm * 10) / 10 : null)), ...barG(C.accent), maxBarThickness: 14 }
 ] },
 options: { interaction: hover, scales: { x: scaleX(), y: scaleY({ beginAtZero: true }) },
 plugins: { tooltip: { callbacks: {
 title: (it) => { const w = plan.weeks[it[0].dataIndex]; return `S${w.index + 1} · semaine du ${fmtDM(w.monday)} · ${weekFlags(w)}`; },
 label: (c) => { const w = plan.weeks[c.dataIndex]; return c.datasetIndex === 1 ? ` Réalisé : ${fmt1(c.raw)} km` : w.weeksToRace === 0 ? ` Prévu : ${c.raw} km dont le marathon` : ` Prévu : ${c.raw} km · sortie longue ${w.longKm} km`; } } } } } });
 mk('cKm', { type: 'bar',
-data: { labels: weekLabels.map((l) => 'Sem. ' + l), datasets: [{ label: 'Volume', data: wKm.map((v) => Math.round(v * 10) / 10), ...bar(C.s1) }] },
+data: { labels: weekLabels.map((l) => 'Sem. ' + l), datasets: [{ label: 'Volume', data: wKm.map((v) => Math.round(v * 10) / 10), ...barG(C.s1) }] },
 options: { interaction: hover, scales: { x: weekX(), y: scaleY({ beginAtZero: true }) },
 plugins: { tooltip: { callbacks: { label: (c) => ` ${fmt1(c.raw)} km · ${wRuns[c.dataIndex]} sortie(s)` } } } } });
 mk('cLong', { type: 'bar',
 data: { labels: weekLabels.map((l) => 'Sem. ' + l), datasets: [
-{ label: 'Sortie longue', data: wLong.map((v) => Math.round(v * 10) / 10), ...bar(C.s7), order: 2 },
+{ label: 'Sortie longue', data: wLong.map((v) => Math.round(v * 10) / 10), ...barG(C.s7), order: 2 },
 refLine(plan.maxLongKm, NW, 'Plus longue sortie du plan')
 ] },
 options: { interaction: hover, scales: { x: weekX(), y: scaleY({ beginAtZero: true, suggestedMax: plan.maxLongKm + 4 }) },
 plugins: { tooltip: { filter: (i) => i.datasetIndex === 0, callbacks: { label: (c) => ` ${fmt1(c.raw)} km` } } } } });
 mk('cPace', { type: 'line',
 data: { labels: paceRuns.map((r) => fmtDM(r._date)), datasets: [
-{ label: 'Allure', data: paceRuns.map(paceOf), ...line(C.s1), spanGaps: false },
+{ label: 'Allure', data: paceRuns.map(paceOf), ...lineG(C.s1), pointRadius: lastOnly(4), spanGaps: false },
 refLine(targetPace, paceRuns.length, 'Allure marathon')
 ] },
 options: { interaction: { mode: 'nearest', intersect: false, axis: 'x' }, scales: { x: scaleX(), y: paceY() },
@@ -1054,17 +1061,17 @@ plugins: { tooltip: { filter: (i) => i.datasetIndex === 0, callbacks: {
 title: (items) => { const r = paceRuns[items[0].dataIndex]; return `${fmtDate(r._date)} · ${r.activityName || ''}`; },
 label: (c) => { const r = paceRuns[c.dataIndex]; return ` ${fmtPace(c.raw)}/km · ${fmt1(km(r.distance))} km${r.averageHR ? ' · ' + fmt0(r.averageHR) + ' bpm' : ''}`; } } } } } });
 mk('cPot', { type: 'line',
-data: { labels: potDates.map(fmtDM), datasets: [{ label: 'Potentiel', data: potVals, ...line(C.s1), pointRadius: 3 }, refLine(targetSec, potN, 'Objectif')] },
+data: { labels: potDates.map(fmtDM), datasets: [{ label: 'Potentiel', data: potVals, ...lineG(C.s1), pointRadius: 3 }, refLine(targetSec, potN, 'Objectif')] },
 options: { interaction: hover, scales: { x: scaleX(), y: scaleY({ reverse: true, ticks: { color: C.muted, maxTicksLimit: 5, callback: (v) => fmtHMin(v) } }) },
 plugins: { tooltip: { filter: (i) => i.datasetIndex === 0, callbacks: { title: (it) => `Au ${fmtDM(potDates[it[0].dataIndex])}`, label: (c) => ` Potentiel marathon : ${fmtDur(c.raw)}` } } } } });
 if (gpHist.length >= 2) mk('cGp', { type: 'line',
-data: { labels: gpHist.map((p) => fmtDM(p.d)), datasets: [{ label: 'Prédiction Garmin', data: gpHist.map((p) => p.t), ...line(C.s7), pointRadius: 5, pointHoverRadius: 7,
+data: { labels: gpHist.map((p) => fmtDM(p.d)), datasets: [{ label: 'Prédiction Garmin', data: gpHist.map((p) => p.t), ...lineG(C.s7), pointRadius: 5, pointHoverRadius: 7,
 // Point vert = plus rapide que le relevé précédent, rouge = plus lent, gris = premier relevé ou stable (< 5 s)
 pointBackgroundColor: gpHist.map((p, i) => { const g = i ? gpHist[i - 1].t - p.t : null; return g == null || Math.abs(g) < 5 ? C.muted : getComputedStyle(document.documentElement).getPropertyValue(g > 0 ? '--good' : '--critical').trim(); }) }, refLine(targetSec, gpHist.length, 'Objectif')] },
 options: { interaction: hover, scales: { x: scaleX(), y: scaleY({ reverse: true, ticks: { color: C.muted, maxTicksLimit: 5, callback: (v) => fmtHMin(v) } }) },
 plugins: { tooltip: { filter: (i) => i.datasetIndex === 0, callbacks: { title: (it) => fmtDate(gpHist[it[0].dataIndex].d), label: (c) => { const i = c.dataIndex, g = i ? gpHist[i - 1].t - c.raw : null; return ` Prédiction : ${fmtDur(c.raw)}${g == null ? '' : Math.abs(g) < 5 ? ' · stable' : ` · ${g > 0 ? '−' : '+'}${fmtDur(Math.abs(g))}`}`; } } } } } });
 mk('cLoad', { type: 'bar',
-data: { labels: weekLabels.map((l) => 'Sem. ' + l), datasets: [{ label: 'Charge', data: wLoad.map(Math.round), ...bar(C.s3) }] },
+data: { labels: weekLabels.map((l) => 'Sem. ' + l), datasets: [{ label: 'Charge', data: wLoad.map(Math.round), ...barG(C.s3) }] },
 options: { interaction: hover, scales: { x: weekX(), y: scaleY({ beginAtZero: true }) },
 plugins: { tooltip: { callbacks: { label: (c) => ` Charge ${fmt0(c.raw)}` } } } } });
 if (ffHtml) mk('cFf', { type: 'line',
