@@ -71,7 +71,6 @@ let gpUser = []; try { gpUser = JSON.parse(localStorage.getItem('gpUser') || '[]
 const gpHist = [...gpMap].filter(([d]) => d).map(([d, t]) => ({ d: new Date(d + 'T00:00:00'), t })).sort((a, b) => a.d - b.d);
 const gpLast = gpHist[gpHist.length - 1];
 const garminPred = gpLast ? gpLast.t : gpMap.get('') || 0;
-const garminPredDate = gpLast ? gpLast.d : null;
 const LAPS = window.GARMIN_LAPS || {};
 const lapsOf = (r) => (LAPS[r.activityId] || []).map(([t, d, hr, mx, asc]) => ({ t, d, hr, mx, asc, pace: t / (d / 1000) }))
 .filter((l) => l.t >= 170 && l.d > 300 && l.hr >= 140 && !(l.asc > 15 * (l.d / 1000)));
@@ -330,6 +329,28 @@ const n = Math.floor((min - 1) / 40);
 return `<div class="fuel"><b>Ravitaillement</b> · ${n} gel${n > 1 ? 's' : ''} ou équivalent (20 à 25 g de glucides chacun) : un toutes les 40 min à partir de la 40e minute, avec quelques gorgées d'eau tous les quarts d'heure.${s.type === 'race' ? '' : ' Prends ce que tu utiliseras le jour J : l\'estomac s\'entraîne aussi.'}</div>`; };
 // ===== 4. Affichage des séances et des semaines =====
 const FEELS = [['facile', 'Facile'], ['bien', 'Bien'], ['dur', 'Dur'], ['tresdur', 'Très dur']];
+// ----- 1.20 : icônes, note, gels. Notes, gels, chaussures et check-list restent sur ce téléphone : le dépôt est public.
+const K = window.Kit;
+const icOf = (s) => (s.type === 'race' ? 'c' : s.type === 'test' ? 't' : s.type === 'long' ? 'l' : s.type === 'easy' ? 'f' : /^Seuil/.test(s.title) ? 's' : /^VMA/.test(s.title) ? 'v' : /^(Fractionné|Allure)/.test(s.title) ? 'r' : 'a');
+const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } };
+const notes = lsGet('notes', {}), gels = lsGet('gels', {});
+const hMin = (sec) => { const m = Math.round(sec / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${pad(m % 60)}`; };
+const plur = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
+const GELV = [['bien', 'Bien passé'], ['bof', 'Bof'], ['mal', 'Mal au ventre']];
+const gelBest = () => Object.values(gels).filter((g) => g && g.v === 'bien' && g.n > 0 && g.sec > 0).reduce((b, g) => (!b || g.n / g.sec > b.n / b.sec ? g : b), null);
+const gelHtml = (s, i) => { const sec = s.run.duration; if (sec < 4800) return '';
+const g = gels[feelKey(s)] || { n: 0 }, h = sec / 3600, b = gelBest();
+return `<div class="log-g"><p class="kt-b">Tes gels sur ${hMin(sec)}</p><div class="gel"><button type="button" class="kt-o" data-gel="${i}" data-d="-1" aria-label="Un gel de moins"${g.n ? '' : ' disabled'}>−</button><div class="gel-t" aria-hidden="true">${Array.from({ length: g.n }, (_, k) => `<i style="left:${(k + 1) / (g.n + 1) * 100}%"></i>`).join('')}</div><button type="button" class="kt-o" data-gel="${i}" data-d="1" aria-label="Un gel de plus"${g.n >= 6 ? ' disabled' : ''}>+</button></div>
+<div class="kt-r" aria-live="polite"><b class="nw">${plur(g.n, 'gel')}</b>${g.n ? `<span class="kt-m" style="text-align:right">environ ${Math.round(g.n * 20 / h)} à ${Math.round(g.n * 25 / h)} g de glucides par heure</span>` : ''}</div>
+${g.n ? `<div class="kt-w g" role="group" aria-label="Digestion des gels">${GELV.map(([k, l]) => `<button type="button" class="kt-o" data-gelv="${i}" data-v="${k}" aria-pressed="${g.v === k}">${l}</button>`).join('')}</div>` : ''}
+${b || g.v ? `<div class="log-j"><p class="kt-b">Pour le jour J</p><p class="kt-m">${b ? `Le plus que tu as bien supporté : ${plur(b.n, 'gel')} en ${hMin(b.sec)}.` : 'À refaire sur une prochaine sortie longue avant de décider.'}</p></div>` : ''}</div>`; };
+const logBody = (s, i) => { const n = notes[feelKey(s)] || '';
+return `<p class="kt-m">Ta note, ou un mot rapide</p><textarea class="log-n" data-note="${i}" rows="1" maxlength="500" placeholder="Ajouter une note" aria-label="Ta note sur la séance">${esc(n)}</textarea>${K.wordsHtml(i, n)}${gelHtml(s, i)}`; };
+const logHtml = (s, i) => { if (!s.run || s.type === 'race') return '';
+if (s.date >= curWeek.monday) return `<div class="log" data-log="${i}">${logBody(s, i)}</div>`;
+const n = notes[feelKey(s)], g = gels[feelKey(s)];
+return `<details class="log-d"><summary>${n || g ? `${esc([n, g && g.n ? plur(g.n, 'gel') : ''].filter(Boolean).join(' · '))}` : `Ajouter une note${s.run.duration >= 4800 ? ' ou tes gels' : ''}`}</summary><div class="log" data-log="${i}">${logBody(s, i)}</div></details>`; };
 const feelHtml = (s, i) => { if (s.type === 'race' || s.missed) return '';
 const cur = feel[feelKey(s)], future = s.date > today;
 return `<div class="feel" role="group" aria-label="Ressenti de la séance"><span class="feel-k">${future ? 'À noter après la séance' : 'Ton ressenti'}</span><span class="feel-b">${FEELS.map(([v, l]) => `<button type="button" class="feel-o f-${v}${cur === v ? ' on' : ''}" data-feel="${i}" data-v="${v}" aria-pressed="${cur === v}"${future ? ' disabled' : ''}>${l}</button>`).join('')}</span></div>`; };
@@ -383,9 +404,9 @@ const hasSteps = s.steps.length > 0;
 const open = forceOpen === true;
 return `<div class="session ${isNext ? 'next' : ''}" data-s="${i}" style="border-top-color:${typeColor[s.type]}">
 <button type="button" class="s-head" ${hasSteps ? `aria-expanded="${open}"` : 'disabled'}>
-<span class="s-day">${esc(s.date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' }))}</span>
-<span class="s-type"><span class="sw" style="background:${typeColor[s.type]}"></span>${typeLabel[s.type]} · <span class="tnum">≈ ${fmt1(s.km)} km · ${fmtHM(s.sec)}</span></span>
-<span class="s-title">${esc(s.title)}</span>
+<span class="s-top">${K.icon(icOf(s), !!r)}<span class="s-tt"><span class="s-day">${esc(s.date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' }))}</span>
+<span class="s-type">${typeLabel[s.type]} · <span class="tnum">≈ ${fmt1(s.km)} km · ${fmtHM(s.sec)}</span></span>
+<span class="s-title">${esc(s.title)}</span></span></span>
 ${profileHtml(s)}
 <span class="s-desc">${esc(s.desc)}</span>
 ${status}
@@ -393,6 +414,7 @@ ${scoreBadge}
 ${hasSteps ? `<span class="s-more">${sc ? 'Analyse et étapes de la séance' : 'Étapes de la séance'}</span>` : ''}
 </button>
 ${feelHtml(s, i)}
+${logHtml(s, i)}
 ${moveHtml(s, i)}
 ${hasSteps ? `<div class="s-steps" ${open ? '' : 'hidden'}>${scoreDetail}<ol>${stepsHtml(s.steps)}</ol>${r ? '' : fuelHtml(s)}
 </div>` : ''}
@@ -452,7 +474,7 @@ const short = (s) => s.title.replace(/^Sortie longue (\d+) km · /, 'SL $1 km ·
 const ph = phases.find((p) => w.monday >= p.from && w.monday < p.to) || phases[phases.length - 1];
 return `<details class="wkr ${isCur ? 'cur' : ''} ${past ? 'past' : ''}" style="--ph:${ph.color}">
 <summary><span class="wk-n tnum">S${w.index + 1}</span><span class="wk-date">${w.monday.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</span>
-<span class="wk-chips">${w.sessions.map((s) => `<span class="chip"><span class="sw" style="background:${typeColor[s.type]}"></span>${esc(short(s))}</span>`).join('')}${isCur ? '<span class="tag now">en cours</span>' : ''}${w.recovery && !w.forced ? '<span class="tag">allégée</span>' : ''}${w.hold ? '<span class="tag">répétée</span>' : ''}${levelTxt(w) ? `<span class="tag">${levelTxt(w)}</span>` : ''}${w.score && (past || isCur) ? `<span class="tag"><b class="tnum">${w.score.score}</b>/100</span>` : ''}${past || isCur ? `<span class="tag">renfo ${strengthIn(w.monday)}/${STRENGTH_GOAL}</span>` : ''}</span>
+<span class="wk-chips">${w.sessions.map((s) => `<span class="chip ci">${K.icon(icOf(s), !!s.run)}${esc(short(s))}</span>`).join('')}${isCur ? '<span class="tag now">en cours</span>' : ''}${w.recovery && !w.forced ? '<span class="tag">allégée</span>' : ''}${w.hold ? '<span class="tag">répétée</span>' : ''}${levelTxt(w) ? `<span class="tag">${levelTxt(w)}</span>` : ''}${w.score && (past || isCur) ? `<span class="tag"><b class="tnum">${w.score.score}</b>/100</span>` : ''}${past || isCur ? `<span class="tag">renfo ${strengthIn(w.monday)}/${STRENGTH_GOAL}</span>` : ''}</span>
 <span class="wk-vol tnum"><span class="wk-bar"><i style="width:${Math.round((w.targetKm / maxWeekKm) * 100)}%;background:${phaseAt(addDays(w.monday, 3)).color}"></i></span>${past || isCur ? fmt0(w.doneKm) + ' / ' : ''}${w.targetKm} km</span></summary>
 <div class="sessions">${w.sessions.map((s) => sessionCard(s)).join('')}</div>
 </details>`;
@@ -633,12 +655,9 @@ const rows = [5, 10, 15, 20, 21.0975, 25, 30, 35, 40].filter((k) => k < R.distan
 .map((k) => ({ l: k === 21.0975 ? 'Semi' : k === R.distanceKm ? 'Arrivée' : `km ${k}`, t: k <= 5 ? k * slow : 5 * slow + (k - 5) * rest }));
 return { slow, rest, rows }; })();
 const statusHtml = (s) => `<span class="status"><i style="background:${s.c}">${s.i}</i>${s.t}</span>`;
-const weeksLeft = Math.floor(daysLeft / 7);
-const predDelta = predSec - targetSec;
+const pct = (d) => Math.max(0, Math.min(100, ((d - phases[0].from) / (raceDate - phases[0].from)) * 100));
 const deltaHtml = (d) => `<span class="delta ${d <= 0 ? 'ok' : 'ko'}">${d <= 0 ? '▲ ' + fmtDur(-d) + ' d\'avance' : '▼ ' + fmtDur(d) + ' à gagner'}</span>`;
-const tlStart = phases[0].from, totalSpan = raceDate - tlStart;
-const pct = (d) => Math.max(0, Math.min(100, ((d - tlStart) / totalSpan) * 100));
-const tlSegs = phases.map((p) => `<div class="tl-seg ${p.to <= today ? 'past' : ''} ${p.key === current.key ? 'cur' : ''}" style="flex:${(p.to - p.from) / DAY} 0 0;background:${p.color}" title="${p.name} : ${fmtDM(p.from)} → ${fmtDM(p.to)}">${p.name}</div>`).join('');
+const weeksLeft = Math.floor(daysLeft / 7);
 const fetched = new Date(D.fetchedAt);
 const fetchedTxt = fetched.toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
 const ageMs = Date.now() - fetched, stale = ageMs > 30 * 3600000; // synchro quotidienne à 20 h (Polynésie)
@@ -741,7 +760,7 @@ allSessions.filter((x) => { const d = x.run ? x.run._date : x.date; return d.get
 .sort((a, b) => (a.run ? a.run._date : a.date) - (b.run ? b.run._date : b.date)).forEach((x) => {
 const d = x.run ? x.run._date : x.date, wk = dayKey(monday(d));
 if (wk !== lastWk) { const wi = plan.weeks.find((w) => dayKey(w.monday) === wk); list += `<div class="cal-sep"><span>${wi ? 'Semaine ' + (wi.index + 1) + ' · ' : ''}du ${fmtDM(monday(d))}</span></div>`; lastWk = wk; }
-list += `<button type="button" class="cal-row" style="--c:${typeColor[x.type]}" data-goto="${allSessions.indexOf(x)}"><span class="cal-rd tnum">${d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' })}</span><span class="cal-rt"><b>${esc(x.title)}</b><small>${x.run ? `✓ ${fmt1(km(x.run.distance))} km en ${fmtDur(x.run.duration)}${x.score ? ` · ${x.score.total}/100` : ''}` : x.missed ? '✗ Non réalisée' : `≈ ${fmt1(x.km)} km · ${fmtHM(x.sec)}`}</small></span></button>`;
+list += `<button type="button" class="cal-row" style="--c:${typeColor[x.type]}" data-goto="${allSessions.indexOf(x)}">${K.icon(icOf(x), !!x.run)}<span class="cal-rd tnum">${d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' })}</span><span class="cal-rt"><b>${esc(x.title)}</b><small>${x.run ? `✓ ${fmt1(km(x.run.distance))} km en ${fmtDur(x.run.duration)}${x.score ? ` · ${x.score.total}/100` : ''}` : x.missed ? '✗ Non réalisée' : `≈ ${fmt1(x.km)} km · ${fmtHM(x.sec)}`}</small></span></button>`;
 });
 out.push({ m, html: cells, list });
 }
@@ -777,7 +796,8 @@ const splitKey = { '1k': ['fastestSplit_1000'], '5k': ['fastestSplit_5000'], '10
 const recAuto = (k, m) => { let best = null;
 runs.forEach((r) => { let t = null;
 splitKey[k].forEach((f) => { if (r[f] > 0) t = r[f]; });
-if (t == null && r.distance >= m * 0.99 && r.distance <= m * 1.06) t = r.duration * (m / r.distance);
+// Garmin se trompe parfois sur un split (plus long que la course entière) : le temps de la course gagne alors.
+if (r.distance >= m * 0.99 && r.distance <= m * 1.06) { const w = r.duration * (m / r.distance); if (t == null || w < t) t = w; }
 if (t != null && (!best || t < best.t)) best = { t, d: r._date }; });
 return best; };
 const recRows = REC.map(([k, l, m]) => { const a = recAuto(k, m), u = recUser[k] ? { t: parseTime(recUser[k].t), d: new Date(recUser[k].d + 'T00:00:00'), own: true } : null;
@@ -791,6 +811,54 @@ ${recLong ? `<div class="rec"><span class="rec-k">Plus longue sortie</span><b cl
 ${bigWeek ? `<div class="rec"><span class="rec-k">Plus grosse semaine</span><b class="tnum">${fmt0(bigWeek[1])} km</b><span class="note">semaine du ${fmtDate(new Date(bigWeek[0] + 'T00:00:00'))}</span></div>` : ''}</div>
 <p class="note">Automatique : meilleure sortie de la bonne distance (ou meilleur passage si Garmin le donne). Un record fait ailleurs, en course officielle ? Note-le :</p>
 <form class="gp-add" id="recForm"><select name="k" aria-label="Distance">${REC.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select><input type="text" name="t" placeholder="0:45:30" autocomplete="off" aria-label="Temps (h:mm:ss)" required><input type="date" name="d" value="${dayKey(today)}" aria-label="Date"><button type="submit" class="btn">Noter</button><span class="note rec-msg"></span></form></details>`;
+// ===== 5 bis. 1.20 : frise, bilan du dimanche, check-list, jour J, objectif en fourchette, chaussures =====
+const raceIn = Math.round((raceDate - today) / DAY);
+const weekFull = (w) => w.sessions.every((s) => s.run || s.missed);
+const isSun = +today === +addDays(thisMon, 6), sunDone = isSun && weekFull(curWeek) && +curWeek.monday === +thisMon;
+const friseHtml = (() => { const n = plan.weeks.length, done = raceIn < 0 ? n : curWeekIdx + (sunDone ? 1 : 0), marks = {};
+const put = (s, k, l) => { if (s) marks[weekNo.get(s) - 1] = [k, l]; };
+put(allSessions.find((s) => s.type === 'long' && s.title.startsWith(`Sortie longue ${longest} km`)), 'l', `${longest} km`);
+put(allSessions.find((s) => s.title === 'Test 10 km'), 't', '10 km'); put(semiS, 't', 'Semi');
+const skip = new Set(plan.weeks.filter((w) => w.index < done && !w.doneCount).map((w) => w.index)), k = Math.max(0, Math.min(done, n) - skip.size);
+return `<div class="kt-r fr-h"><b>${k ? `${plur(k, 'semaine')} faite${k > 1 ? 's' : ''}` : 'C\'est parti'}</b><b class="tnum">${fmt0(prepRuns.reduce((a, r) => a + km(r.distance), 0))} km</b></div>
+${K.frise({ n, done, cur: raceIn < 0 ? -1 : done, curTxt: sunDone ? 'Demain' : 'En cours', marks, skip, name: R.name || 'Course', label: `Chemin de ${n} semaines : ${k} faites, ${Object.entries(marks).map(([i, m]) => `${m[1]} en semaine ${Number(i) + 1}`).join(', ')}, course en semaine ${n}` })}`; })();
+// Bilan : le dimanche quand la semaine est finie (ou dès 18 h), puis tout le lundi.
+const recapW = (() => { const mon = +today === +thisMon ? prevMon : isSun && (weekFull(curWeek) || new Date().getHours() >= 18) ? thisMon : null; if (!mon) return null;
+const w = plan.weeks.find((x) => +x.monday === +mon), rs = runs.filter((r) => r._date >= mon && r._date < addDays(mon, 7)); if (!w || !rs.length) return null;
+const days = Array(7).fill(0); rs.forEach((r) => { days[Math.floor((startOfDay(r._date) - mon) / DAY + 0.5)] += km(r.distance); });
+const tot = days.reduce((a, b) => a + b, 0), before = prepRuns.filter((r) => r._date < mon), top = rs.reduce((b, r) => (r.distance > b.distance ? r : b)), lines = [];
+const wkMax = Math.max(0, ...plan.weeks.filter((x) => x.monday < mon).map((x) => before.filter((r) => r._date >= x.monday && r._date < addDays(x.monday, 7)).reduce((a, r) => a + km(r.distance), 0)));
+if (before.length && top.distance > Math.max(...before.map((r) => r.distance))) lines.push(['Record de la prépa :', `${fmt1(km(top.distance))} km ${top._date.toLocaleDateString('fr-FR', { weekday: 'long' })}`]);
+else if (before.length && tot > wkMax) lines.push(['Plus grosse semaine de la prépa :', `${fmt1(tot)} km`]);
+else lines.push(['Séances du plan :', `${w.doneCount} sur ${w.sessions.length}`]);
+const h = Array.from({ length: 7 }, (_, i) => hrvMap.get(dayKey(addDays(mon, 6 - i)))).find((x) => x && x.lastNightAvg);
+if (h && h.baseline?.balancedLow && h.lastNightAvg < h.baseline.balancedLow) lines.push(['À surveiller :', `VFC à ${h.lastNightAvg} ms, sous ta plage`, true]);
+return { top: `Semaine ${w.index + 1} sur ${plan.weeks.length}`, big: `${fmt0(tot)} km en ${hMin(rs.reduce((a, r) => a + r.duration, 0))}`, km: days, lines }; })();
+const CHECK = ['Dossard et épingles', 'Gels testés à l\'entraînement', 'Chaussures déjà rodées', 'Crème anti-frottements', 'Montre chargée', 'Petit-déj habituel'];
+const checked = new Set(lsGet('check', []));
+const checkHtml = () => `<div class="kt-r"><h2>Prêt pour le jour J</h2><b class="tnum">${checked.size} / ${CHECK.length}</b></div><div class="kt-sh" style="--k:var(--good)"><i style="width:${checked.size / CHECK.length * 100}%"></i></div><div>${CHECK.map((c, i) => `<button type="button" class="ck" data-ck="${i}" aria-pressed="${checked.has(i)}">${c}</button>`).join('')}</div>`;
+const goldHtml = raceIn !== 0 ? '' : `<section class="card gj" data-tab="today"><p class="m">C'est aujourd'hui</p>${K.MEDAL}<p class="big">${R.distanceKm.toLocaleString('fr-FR')} km</p><p>${plan.weeks.length} semaines : le travail est fait.</p><p class="b">Pars doucement, profite.</p></section>`;
+// Objectif en fourchette. 10 km → marathon : formule 1,07 + écart mesuré chez des amateurs (Vickers & Vertosick 2016, moitié centrale : +2:48 à +19:47), comme dans Prépa Builder.
+const goalRange = (() => { const src = [], hhm = (t) => { const m = Math.round(t / 60); return `${Math.floor(m / 60)}h${pad(m % 60)}`; };
+const semiR = semiS && semiS.run && km(semiS.run.distance) >= 19 ? semiS.run : null, t10 = allSessions.find((s) => s.title === 'Test 10 km' && s.run);
+const own10 = t10 && t10.run.fastestSplit_10000 > 0 ? { t: t10.run.fastestSplit_10000, d: t10.run._date } : null, r10 = recRows.find((r) => r.k === '10k');
+const ref = own10 || (r10 && r10.d >= addDays(today, -365) ? r10 : null);
+if (semiR) { const eq = semiR.duration * Math.pow(21.0975 / km(semiR.distance), 1.06) * SEMI_X; src.push(['Ton semi', hhm(eq), eq, eq, 'var(--k-vio)']); }
+else if (ref && R.distanceKm === 42.195) { const m = ref.t * Math.pow(4.2195, 1.07), a = m + 168, b = m + 1187; src.push(['Étude 10 km', `${hhm(a)}–${hhm(b)}`, a, b, 'var(--k-vio)']); }
+if (thr) src.push(['Ton seuil', hhm(thrPotential), thrPotential, thrPotential, '#3987e5']); else if (isFinite(predSec)) src.push(['Ta sortie', hhm(predSec), predSec, predSec, '#3987e5']);
+if (garminPred) src.push(['Garmin', hhm(garminPred), garminPred, garminPred, 'var(--accent)']);
+if (!src.length) return `<p class="kt-big">Objectif ${goalTxt}</p>`;
+const lo = Math.min(...src.map((x) => x[2])), hi = Math.max(...src.map((x) => x[3]));
+return `<p class="kt-big">${hi - lo < 60 ? hhm(lo) : `${hhm(lo)} à ${hhm(hi)}`}</p>${K.gauge({ lo, hi, goal: targetSec, goalTxt, fmt: hhm, src })}
+<p class="kt-m">${semiR ? 'Calé sur ton semi.' : t10 ? 'S\'affine encore après ton semi.' : 'S\'affine après ton 10 km, puis ton semi.'}${!semiR && ref && R.distanceKm === 42.195 ? ` Étude : écart mesuré chez des coureurs amateurs, depuis tes ${fmtDur(ref.t)} du ${fmtDate(ref.d)}` : ''}</p>`; })();
+const shoeBox = K.shoes({ load: () => lsGet('shoes', null), save: (v) => lsSet('shoes', v) });
+shoeBox.sync(runs.map((r) => ({ id: `g${r.activityId}`, km: Math.round(km(r.distance) * 10) / 10, label: `${fmt0(km(r.distance))} km, ${dayMon(r._date)}` })), 'g');
+const shoeWorn = shoeBox.worn()[0];
+// Nouveautés affichées une fois après une mise à jour. Une petite correction (1.20.1) ne s'ajoute pas ici.
+const NEWS = [
+{ v: '1.20', d: '20 déc.', items: [['t', 'Bilan de la semaine', 'Chaque dimanche soir, à partager'], ['f', 'Compteur de chaussures', 'Dans Données, avec une alerte d\'usure'], ['l', 'Frise de ta prépa', 'Dans Plan, tout le chemin vers la course']], more: 'objectif en fourchette, notes de séance, carnet de gels, check-list dès J-14' },
+{ v: '1.19', d: '17 déc.', old: 'Graphiques en dégradé' }, { v: '1.18', d: '13 déc.', old: 'Cœur comparé à tes sorties précédentes, cibles cardio par bloc' },
+{ v: '1.17', d: '6 déc.', old: 'Ressentis partagés entre tes appareils' }, { v: '1.16', d: '6 déc.', old: 'Prédictions Garmin partagées entre tes appareils' }];
 app.innerHTML = `
 <header class="topbar"><div class="top-in">
 <a class="brand" href="#today" data-nav="today"><span class="logo">42</span><span class="brand-t">Prépa Marathon</span><span class="dday tnum">J-${daysLeft}</span></a>
@@ -805,12 +873,16 @@ svg('<path d="M20.5 13.5A8.5 8.5 0 1 1 10.5 3.5a7 7 0 0 0 10 10z"/>', 'i-moon')}
 </div></header>
 <main class="wrap">
 ${stale ? `<div class="banner" data-tab="today"><b>Synchro en retard.</b> Les dernières données Garmin datent d'${ago(ageMs)}, alors que la mise à jour passe chaque jour à 9 h et 20 h. Appuie sur le bouton de synchro en haut. Si ça dure, regarde l'onglet Actions de ton dépôt GitHub.</div>` : ''}
+${goldHtml}
+${shoeWorn ? `<div class="banner" data-tab="today"><b>Paire usée.</b> ${esc(shoeWorn.n)} : ${shoeWorn.km} km. Pense à la remplacer.</div>` : ''}
+${recapW ? `<section class="kt-rc" data-tab="today">${K.recap(recapW, 'L\'image part sans tes données de santé.')}</section>` : ''}
 <section class="card today" id="today" data-tab="today">
 <div>
 <div class="eyebrow">Aujourd'hui · ${today.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
 <h1 class="today-title">${todayCard.title}</h1>
 <p class="today-sub">${todayCard.sub}</p>
 ${upcoming ? `<p class="today-next">Ensuite : <b>${esc(upcoming.title)}</b> · ${upcoming.date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' })} (${inDays(upcoming.date)})</p>` : ''}
+${doneTodayS ? feelHtml(doneTodayS, allSessions.indexOf(doneTodayS)) : ''}
 ${todayCard.btn}
 ${homeWeek}
 </div>
@@ -819,6 +891,7 @@ ${homeWeek}
 ${signals.length ? `<div class="sigs">${signals.map((x) => `<span class="sig lv${x.lv}"><i>${x.lv ? '!' : '✓'}</i><span>${x.k} <b class="tnum">${esc(x.v)}</b>${x.n ? ` · ${x.n}` : ''}</span></span>`).join('')}</div>` : ''}
 </div>
 </section>
+${raceIn >= 1 && raceIn <= 14 ? `<section class="card check" id="check" data-tab="today">${checkHtml()}</section>` : ''}
 <section class="card" data-tab="today">
 <div class="coach-head"><h2>Les conseils du coach</h2></div>
 ${reminder}
@@ -853,14 +926,14 @@ ${canDownload && weekFit.length ? `<details class="gt-guide"><summary class="gt-
 <details class="whatis"><summary>C'est quoi ?</summary><div><p><b>Aiguë</b> : ta charge Garmin moyenne des 7 derniers jours. <b>Chronique</b> : celle des 28 derniers jours. Le ratio compare les deux : 1,0 = tu fais autant que d'habitude.</p><p>Repères proposés par Gabbett (2016) : 0,8 à 1,3 = progression régulière, 1,5 et plus = hausse trop brutale. Ils viennent du cricket, du rugby et du football australien ; l'auteur appelle à la prudence pour les sports individuels.</p><p>Le ratio est aujourd'hui contesté : Impellizzeri et coll. (2021) montrent qu'il ne prédit pas mieux les blessures que la charge de la semaine seule. Sers-t'en comme repère de progression, pas comme prédiction de blessure.</p><p><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4789704/" target="_blank" rel="noopener">Gabbett 2016, Br J Sports Med</a> · <a href="https://doi.org/10.1007/s40279-020-01378-6" target="_blank" rel="noopener">Impellizzeri et coll. 2021, Sports Medicine</a></p></div></details></div>
 <div class="tile"><div class="k">Prochain jalon</div>${miles[0] ? `<div class="v tnum">J-${Math.round((miles[0].date - today) / DAY)}</div><div class="s">${esc(miles[0].label)} · ${fmtDate(miles[0].date)}</div>` : '<div class="v">–</div>'}</div>
 </section>
+<section class="card" data-tab="data" data-sub="res"><h2>Mes chaussures</h2><div id="shoes" style="margin-top:14px"></div></section>
 ${compareHtml}
 ${calHtml}
 <section class="card" id="plan" data-tab="plan">
 <h2>Plan complet jusqu'au marathon</h2>
 <div class="sub">${plan.weeks.length} semaines · 3 séances par semaine · ouvre une semaine pour voir ses séances</div>
 <div class="miles">${miles.map((m) => `<span class="mile"><b>${esc(m.label)}</b><span class="tnum">${dayMon(m.date)} · J-${Math.round((m.date - today) / DAY)}</span></span>`).join('')}</div>
-<div class="tl-bar">${tlSegs}<div class="tl-today ${pct(today) < 12 ? 'at-start' : pct(today) > 88 ? 'at-end' : ''}" style="left:calc(${pct(today)}% - 1px)"></div></div>
-<div class="tl-dates"><span>${fmtDM(tlStart)}</span><span>Course : ${fmtDM(raceDate)}</span></div>
+<div class="fr-w">${friseHtml}</div>
 <div class="phase-advice">${current.advice}</div>
 <div class="chart sm"><canvas id="cPlan"></canvas></div>
 <div class="legend"><span><span class="sw" style="background:${V('neutral')}"></span>Prévu</span><span><span class="sw" style="background:${V('accent')}"></span>Réalisé</span></div>
@@ -887,19 +960,12 @@ ${R.distanceKm > 21.0975 ? `<details class="raceplan"><summary>Mon plan de cours
 <div class="progress" title="Avancement de la préparation"><span style="width:${pct(today).toFixed(1)}%"></span></div>
 </div>
 <div class="card hero-goal">
-<div class="goal-row"><span class="k">Temps visé</span><span class="v tnum">${fmtDur(targetSec)}</span></div>
-<div class="goal-row"><span class="k">Prédiction Garmin<br><span class="note">${garminPred ? (garminPredDate ? 'relevée le ' + fmtDate(garminPredDate) : 'saisie dans config.js') : 'non fournie par l\'API'}</span></span>
-<span class="r"><span class="v tnum">${garminPred ? fmtDur(garminPred) : '–'}</span><br>
-${garminPred ? deltaHtml(garminPred - targetSec) : '<span class="note">À renseigner dans config.js</span>'}</span></div>
+${goalRange}
 ${gpHist.length ? `<div class="gp-hist" aria-label="Suivi de la prédiction Garmin">${gpHist.slice(-6).map((p, i, a) => { const prev = i ? a[i - 1].t : (gpHist.length > a.length ? gpHist[gpHist.length - a.length - 1].t : null); const g = prev != null ? prev - p.t : null;
 return `<span class="gp"><span>${fmtDM(p.d)}</span><b class="tnum">${fmtDur(p.t)}</b>${g == null ? '<i>1er relevé</i>' : `<i class="${g >= 0 ? 'ok' : 'ko'}">${Math.abs(g) < 5 ? 'stable' : `${g > 0 ? '−' : '+'}${fmtDur(Math.abs(g))}`}</i>`}</span>`; }).join('')}</div>
 ` : ''}
 <form class="gp-add" id="gpForm"><span class="k">Prédiction du jour</span><input type="date" name="d" value="${dayKey(today)}" aria-label="Date du relevé"><input type="text" name="t" placeholder="4:14:54" autocomplete="off" autocapitalize="off" aria-label="Temps prédit (h:mm:ss)" required><button type="submit" class="btn primary">Ajouter</button><span class="note gp-msg${gpNote.err ? ' err' : ''}">${esc(gpNote.txt)}</span></form>
 ${semiHtml}
-${thr ? `<div class="goal-row"><span class="k">Potentiel d'après ton seuil<br><span class="note">seuil ${fmtPace(thr.fast)}-${fmtPace(thr.slow)}/km à ${fmt0(thrRef.hr)} bpm</span></span>
-<span class="r"><span class="v tnum">${fmtDur(thrPotential)}</span><br>${deltaHtml(thrPotential - targetSec)}</span></div>`
-: `<div class="goal-row"><span class="k">Estimation Riegel<br><span class="note">${best ? `${fmt1(km(best.distance))} km en ${fmtDur(best.duration)}, ${fmtDate(best._date)}` : 'pas de sortie ≥ 10 km'}</span></span>
-<span class="r"><span class="v tnum">${isFinite(predSec) ? fmtDur(predSec) : '–'}</span><br>${isFinite(predSec) ? deltaHtml(predDelta) : ''}</span></div>`}
 <div class="note">${!thr ? `Pour ${goalTxt}, il faut valoir environ ${fmtDur(goal10)} sur 10 km.`
 : thrPotential <= targetSec ? `Ta vitesse est déjà celle d'un marathon en ${goalTxt}. Ce qu'il reste à construire, c'est l'endurance pour la tenir 42 km.`
 : `Ta vitesse au seuil vaut aujourd'hui un marathon en ${fmtDur(thrPotential)}. Il reste de la vitesse à gagner, puis l'endurance pour la tenir 42 km.`}</div>
@@ -940,7 +1006,7 @@ ${recHtml}
 <div class="legend">${PHASES.map(([, l, c]) => `<span><span class="sw" style="background:${V(c)}"></span>${l === 'Éveillé' ? 'Éveil' : l}</span>`).join('')}${slRest.some((v) => v != null) ? `<span><span class="sw" style="background:${V('axis')}"></span>Sans détail</span>` : ''}</div></div>
 </div>
 </details>
-<footer data-tab="all"><span>Données Garmin du ${fetchedTxt}${(D.errors || []).length ? ' · ' + D.errors.length + ' source(s) en erreur' : ''}</span><span>Mise à jour automatique à 9 h et 20 h, ou avec le bouton de synchro</span></footer>
+<footer data-tab="all"><span>Données Garmin du ${fetchedTxt}${(D.errors || []).length ? ' · ' + D.errors.length + ' source(s) en erreur' : ''}</span><span>Mise à jour automatique à 9 h et 20 h, ou avec le bouton de synchro</span><button type="button" class="news-b" data-news>Quoi de neuf · 1.20</button></footer>
 </main>`;
 setTimeout(() => app.classList.add('settled'), 1500); // ends the entrance animations for good (see styles.css)
 const reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -1206,6 +1272,18 @@ proposeMove(s, Number(ds.to), mv.closest('.move').querySelector('.mv-out')); ret
 if (t.closest('#icsBtn')) { downloadIcs(); return; }
 const rd = t.closest('[data-recdel]');
 if (rd) { delete recUser[rd.dataset.recdel]; try { localStorage.setItem('records', JSON.stringify(recUser)); } catch (err) { /* private mode */ } location.hash = '#goal'; location.reload(); return; }
+if (t.closest('[data-news]')) { K.openNews(NEWS); return; }
+const sb = t.closest('[data-kt="share"]');
+if (sb && recapW) { K.shareRecap(recapW, 'Prépa Marathon', sb); return; }
+const ck = t.closest('[data-ck]');
+if (ck) { const n = Number(ck.dataset.ck), pt = K.ptOf(e, ck); checked.has(n) ? checked.delete(n) : checked.add(n); lsSet('check', [...checked]);
+const box = document.getElementById('check'); box.innerHTML = checkHtml(); box.querySelector(`[data-ck="${n}"]`).focus({ preventScroll: true }); if (checked.size === CHECK.length) K.fete(pt); return; }
+const kw = t.closest('[data-ktw]');
+if (kw) { const i = Number(kw.dataset.ktw), k = feelKey(allSessions[i]), v = K.wordToggle(notes[k] || '', Number(kw.dataset.w)); if (v) notes[k] = v; else delete notes[k]; lsSet('notes', notes); logRefresh(i, kw, `[data-w="${kw.dataset.w}"]`); return; }
+const gb = t.closest('[data-gel],[data-gelv]');
+if (gb) { const i = Number(gb.dataset.gel ?? gb.dataset.gelv), s = allSessions[i], k = feelKey(s), g = { n: 0, ...gels[k], sec: s.run.duration };
+if (gb.dataset.gel != null) g.n = Math.max(0, Math.min(6, g.n + Number(gb.dataset.d))); else g.v = g.v === gb.dataset.v ? null : gb.dataset.v;
+if (g.n) gels[k] = g; else delete gels[k]; lsSet('gels', gels); logRefresh(i, gb, gb.dataset.gel != null ? `[data-d="${gb.dataset.d}"]` : `[data-gelv][data-v="${gb.dataset.v}"]`); return; }
 const fo = t.closest('.feel-o');
 if (fo) {
 const s = allSessions[Number(fo.dataset.feel)]; if (!s) return;
@@ -1214,8 +1292,9 @@ if (v) feel[k] = v; else delete feel[k];
 try { localStorage.setItem('feel', JSON.stringify(feel)); const ops = JSON.parse(localStorage.getItem('feelOps') || '{}') || {}; ops[k] = v; localStorage.setItem('feelOps', JSON.stringify(ops)); } catch (err) { /* private mode */ }
 if (window.pushFeel) window.pushFeel();
 app.querySelectorAll(`.feel-o[data-feel="${fo.dataset.feel}"]`).forEach((b) => { const on = b.dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+if (v) K.fete(K.ptOf(e, fo));
 // Une note de la semaine passée change l'ajustement de cette semaine : on recalcule.
-if (plan.weeks.findIndex((w) => w.sessions.includes(s)) === curWeekIdx - 1) { location.hash = '#plan'; setTimeout(() => location.reload(), 250); }
+if (plan.weeks.findIndex((w) => w.sessions.includes(s)) === curWeekIdx - 1) { location.hash = '#plan'; setTimeout(() => location.reload(), v ? 1000 : 250); }
 return;
 }
 if (t.closest('#zipBtn')) {
@@ -1233,6 +1312,13 @@ return;
 const head = t.closest('.s-head');
 if (head && !head.disabled) openSteps(head, head.getAttribute('aria-expanded') !== 'true');
 });
+// Journal d'une séance : la même carte existe dans « Semaine » et dans « Programme », on redessine les deux.
+function logRefresh(i, from, sel) { const here = from && from.closest('[data-log]'); app.querySelectorAll(`[data-log="${i}"]`).forEach((b) => { b.innerHTML = logBody(allSessions[i], i); fitNote(b.querySelector('.log-n')); if (b === here && sel) { const f = b.querySelector(sel); if (f && !f.disabled) f.focus({ preventScroll: true }); } }); }
+function fitNote(n) { if (!n || !n.offsetParent) return; n.style.height = 'auto'; n.style.height = `${n.scrollHeight + 2}px`; }
+app.addEventListener('input', (e) => { const n = e.target.closest('.log-n'); if (!n) return; const i = Number(n.dataset.note), k = feelKey(allSessions[i]); if (n.value.trim()) notes[k] = n.value; else delete notes[k]; lsSet('notes', notes); fitNote(n); });
+app.addEventListener('change', (e) => { const n = e.target.closest('.log-n'); if (!n) return; const i = Number(n.dataset.note); app.querySelectorAll(`[data-log="${i}"]`).forEach((b) => { b.querySelector('.log-n').value = n.value; b.querySelectorAll('[data-ktw]').forEach((w) => w.setAttribute('aria-pressed', String(K.wordOn(n.value, Number(w.dataset.w))))); }); });
+app.addEventListener('focusin', (e) => { if (e.target.classList.contains('log-n')) fitNote(e.target); });
+shoeBox.bind(document.getElementById('shoes'));
 recoveryEl.addEventListener('toggle', () => { if (recoveryEl.open) show('recovery'); });
 // Une page par onglet : seules les sections de l'onglet choisi sont affichées.
 setTab(NAV.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) : 'today', true);
@@ -1242,6 +1328,7 @@ if (ro.mi != null) app.querySelectorAll('.cal-month').forEach((m) => { m.hidden 
 requestAnimationFrame(() => window.scrollTo(0, ro.y || 0)); } } catch (err) { /* private mode */ }
 window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (NAV.some(([k]) => k === h)) setTab(h); });
 drawCharts(true);
+K.autoNews(NEWS, { seen: lsGet('newsSeen', ''), setSeen: (v) => lsSet('newsSeen', v), known: !!window.APP_KNOWN, base: '1.19' });
 })();
 // Tuto montre : carrousel (Précédent / Suivant, glisser) et choix Garmin / Apple Watch.
 (function () {

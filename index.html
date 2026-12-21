@@ -49,12 +49,14 @@
   window.DATA_READY.catch(function () {}); // handled again below; this only silences the early warning
 })();
 </script>
-<link rel="stylesheet" href="styles.css?v=20261213b">
-<link rel="preload" href="app.js?v=20261217a" as="script">
+<link rel="stylesheet" href="styles.css?v=20261221a">
+<link rel="preload" href="app.js?v=20261221a" as="script">
 </head>
 <body>
 <div id="app"><div class="boot"><span class="spinner"></span>Chargement de tes données…</div></div>
+<script>try { window.APP_KNOWN = localStorage.length > 0; } catch (e) { /* stockage bloqué */ }</script>
 <script src="config.js?v=20261213b"></script>
+<script src="kit.js?v=20261221a"></script>
 <script src="data/laps.js" onerror="window.GARMIN_LAPS={}"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="utils.js?v=20261213b"></script>
@@ -83,7 +85,7 @@
     window.GARMIN_DATA_MISSING = true;
   }).then(function () { return Promise.all([window.GP_READY, window.FEEL_READY]); }).then(function () {
     var s = document.createElement('script');
-    s.src = 'app.js?v=20261217a';
+    s.src = 'app.js?v=20261221a';
     s.onerror = function () { fail('Le fichier app.js n\'a pas pu être chargé.'); };
     document.body.appendChild(s);
   });
