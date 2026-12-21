@@ -46,11 +46,14 @@
   window.GP_READY = window.loadShared('predictions.json').then(function (a) { window.GP_SHARED = Array.isArray(a) ? a : []; }, function () { window.GP_SHARED = []; });
   // Session feelings noted on any device (feel.json, written by sync.js)
   window.FEEL_READY = window.loadShared('feel.json').then(function (o) { window.FEEL_SHARED = o && typeof o === 'object' && !Array.isArray(o) ? o : null; }, function () { window.FEEL_SHARED = null; });
+  // Carnet chiffré (private.json), seulement si cet appareil a le code secret (voir vault.js)
+  var vc = null; try { vc = localStorage.getItem('vaultCode'); } catch (e) {}
+  window.PRIV_READY = vc ? window.loadShared('private.json').catch(function () { return null; }) : Promise.resolve(null);
   window.DATA_READY.catch(function () {}); // handled again below; this only silences the early warning
 })();
 </script>
-<link rel="stylesheet" href="styles.css?v=20261221a">
-<link rel="preload" href="app.js?v=20261221a" as="script">
+<link rel="stylesheet" href="styles.css?v=20261221b">
+<link rel="preload" href="app.js?v=20261221b" as="script">
 </head>
 <body>
 <div id="app"><div class="boot"><span class="spinner"></span>Chargement de tes données…</div></div>
@@ -63,7 +66,8 @@
 <script src="fit.js?v=20261213b"></script>
 <script src="plan.js?v=20261213b"></script>
 <script src="score.js?v=20261213b"></script>
-<script src="sync.js?v=20261213b"></script>
+<script src="sync.js?v=20261221b"></script>
+<script src="vault.js?v=20261221b"></script>
 <script src="course.js?v=20261213b"></script>
 <script src="movekit.js?v=20261213b"></script>
 <script>
@@ -83,9 +87,9 @@
   }).catch(function (e) {
     console.error('data.json introuvable ou illisible :', e);
     window.GARMIN_DATA_MISSING = true;
-  }).then(function () { return Promise.all([window.GP_READY, window.FEEL_READY]); }).then(function () {
+  }).then(function () { return Promise.all([window.GP_READY, window.FEEL_READY, window.PRIV_READY.then(window.Vault.open)]); }).then(function () {
     var s = document.createElement('script');
-    s.src = 'app.js?v=20261221a';
+    s.src = 'app.js?v=20261221b';
     s.onerror = function () { fail('Le fichier app.js n\'a pas pu être chargé.'); };
     document.body.appendChild(s);
   });

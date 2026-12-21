@@ -1,11 +1,11 @@
 name: Publier l'app
-# Seulement quand le code change. Les données (data.json, predictions.json, feel.json) sont lues
+# Seulement quand le code change. Les données (data.json, predictions.json, feel.json, private.json) sont lues
 # directement dans le dépôt par l'app : une synchro ou un ressenti ne republie jamais le site.
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths-ignore: [data.json, predictions.json, feel.json, 'scripts/**']
+    paths-ignore: [data.json, predictions.json, feel.json, private.json, 'scripts/**']
 permissions:
   contents: read
   pages: write

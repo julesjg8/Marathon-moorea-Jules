@@ -329,11 +329,11 @@ const n = Math.floor((min - 1) / 40);
 return `<div class="fuel"><b>Ravitaillement</b> · ${n} gel${n > 1 ? 's' : ''} ou équivalent (20 à 25 g de glucides chacun) : un toutes les 40 min à partir de la 40e minute, avec quelques gorgées d'eau tous les quarts d'heure.${s.type === 'race' ? '' : ' Prends ce que tu utiliseras le jour J : l\'estomac s\'entraîne aussi.'}</div>`; };
 // ===== 4. Affichage des séances et des semaines =====
 const FEELS = [['facile', 'Facile'], ['bien', 'Bien'], ['dur', 'Dur'], ['tresdur', 'Très dur']];
-// ----- 1.20 : icônes, note, gels. Notes, gels, chaussures et check-list restent sur ce téléphone : le dépôt est public.
+// ----- 1.20 : icônes, note, gels. Notes, gels, chaussures et check-list : partagés seulement chiffrés (vault.js), le dépôt est public.
 const K = window.Kit;
 const icOf = (s) => (s.type === 'race' ? 'c' : s.type === 'test' ? 't' : s.type === 'long' ? 'l' : s.type === 'easy' ? 'f' : /^Seuil/.test(s.title) ? 's' : /^VMA/.test(s.title) ? 'v' : /^(Fractionné|Allure)/.test(s.title) ? 'r' : 'a');
 const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
-const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } if (window.Vault && /^(notes|gels|check|shoes)$/.test(k)) window.Vault.changed(); };
 const notes = lsGet('notes', {}), gels = lsGet('gels', {});
 const hMin = (sec) => { const m = Math.round(sec / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${pad(m % 60)}`; };
 const plur = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
@@ -856,6 +856,7 @@ shoeBox.sync(runs.map((r) => ({ id: `g${r.activityId}`, km: Math.round(km(r.dist
 const shoeWorn = shoeBox.worn()[0];
 // Nouveautés affichées une fois après une mise à jour. Une petite correction (1.20.1) ne s'ajoute pas ici.
 const NEWS = [
+{ v: '1.21', d: '20 déc.', items: [['t', 'Carnet partagé', 'Tes notes sur tous tes appareils, avec un code secret : dans Données']], old: 'Carnet partagé avec un code secret' },
 { v: '1.20', d: '20 déc.', items: [['t', 'Bilan de la semaine', 'Chaque dimanche soir, à partager'], ['f', 'Compteur de chaussures', 'Dans Données, avec une alerte d\'usure'], ['l', 'Frise de ta prépa', 'Dans Plan, tout le chemin vers la course']], more: 'objectif en fourchette, notes de séance, carnet de gels, check-list dès J-14' },
 { v: '1.19', d: '17 déc.', old: 'Graphiques en dégradé' }, { v: '1.18', d: '13 déc.', old: 'Cœur comparé à tes sorties précédentes, cibles cardio par bloc' },
 { v: '1.17', d: '6 déc.', old: 'Ressentis partagés entre tes appareils' }, { v: '1.16', d: '6 déc.', old: 'Prédictions Garmin partagées entre tes appareils' }];
@@ -927,6 +928,7 @@ ${canDownload && weekFit.length ? `<details class="gt-guide"><summary class="gt-
 <div class="tile"><div class="k">Prochain jalon</div>${miles[0] ? `<div class="v tnum">J-${Math.round((miles[0].date - today) / DAY)}</div><div class="s">${esc(miles[0].label)} · ${fmtDate(miles[0].date)}</div>` : '<div class="v">–</div>'}</div>
 </section>
 <section class="card" data-tab="data" data-sub="res"><h2>Mes chaussures</h2><div id="shoes" style="margin-top:14px"></div></section>
+<section class="card" data-tab="data" data-sub="res"><h2>Carnet partagé</h2><div id="vault" style="margin-top:14px"></div></section>
 ${compareHtml}
 ${calHtml}
 <section class="card" id="plan" data-tab="plan">
@@ -1006,7 +1008,7 @@ ${recHtml}
 <div class="legend">${PHASES.map(([, l, c]) => `<span><span class="sw" style="background:${V(c)}"></span>${l === 'Éveillé' ? 'Éveil' : l}</span>`).join('')}${slRest.some((v) => v != null) ? `<span><span class="sw" style="background:${V('axis')}"></span>Sans détail</span>` : ''}</div></div>
 </div>
 </details>
-<footer data-tab="all"><span>Données Garmin du ${fetchedTxt}${(D.errors || []).length ? ' · ' + D.errors.length + ' source(s) en erreur' : ''}</span><span>Mise à jour automatique à 9 h et 20 h, ou avec le bouton de synchro</span><button type="button" class="news-b" data-news>Quoi de neuf · 1.20</button></footer>
+<footer data-tab="all"><span>Données Garmin du ${fetchedTxt}${(D.errors || []).length ? ' · ' + D.errors.length + ' source(s) en erreur' : ''}</span><span>Mise à jour automatique à 9 h et 20 h, ou avec le bouton de synchro</span><button type="button" class="news-b" data-news>Quoi de neuf · 1.21</button></footer>
 </main>`;
 setTimeout(() => app.classList.add('settled'), 1500); // ends the entrance animations for good (see styles.css)
 const reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -1319,6 +1321,7 @@ app.addEventListener('input', (e) => { const n = e.target.closest('.log-n'); if 
 app.addEventListener('change', (e) => { const n = e.target.closest('.log-n'); if (!n) return; const i = Number(n.dataset.note); app.querySelectorAll(`[data-log="${i}"]`).forEach((b) => { b.querySelector('.log-n').value = n.value; b.querySelectorAll('[data-ktw]').forEach((w) => w.setAttribute('aria-pressed', String(K.wordOn(n.value, Number(w.dataset.w))))); }); });
 app.addEventListener('focusin', (e) => { if (e.target.classList.contains('log-n')) fitNote(e.target); });
 shoeBox.bind(document.getElementById('shoes'));
+if (window.Vault) window.Vault.bind(document.getElementById('vault'));
 recoveryEl.addEventListener('toggle', () => { if (recoveryEl.open) show('recovery'); });
 // Une page par onglet : seules les sections de l'onglet choisi sont affichées.
 setTab(NAV.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) : 'today', true);

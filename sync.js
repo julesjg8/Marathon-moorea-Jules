@@ -28,7 +28,7 @@
     'Ouvre <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">cette page GitHub</a> (connecte-toi si besoin).',
     '<b>Token name</b> : « Bouton synchro ». <b>Expiration</b> : choisis une date après le marathon.',
     '<b>Repository access</b> : « Only select repositories », puis choisis <b>Marathon-moorea-Jules</b>.',
-    '<b>Permissions</b> › <b>Repository permissions</b> › <b>Actions</b> : « Read and write ». Ne touche à rien d\'autre.',
+    '<b>Permissions</b> › <b>Repository permissions</b> › <b>Actions</b> et <b>Contents</b> : « Read and write ». Ne touche à rien d\'autre.',
     'Appuie sur <b>Generate token</b>, copie la clé (elle commence par <code>github_pat_</code>) et colle-la ci-dessous.'
   ];
   var openSetup = function (err) {
@@ -38,7 +38,7 @@
     bg.innerHTML = '<div class="gh-box card" role="dialog" aria-modal="true" aria-labelledby="ghT">' +
       '<button type="button" class="icon-btn gh-x" aria-label="Fermer">×</button>' +
       '<h2 id="ghT">Activer « Synchroniser maintenant »</h2>' +
-      '<p class="sub">À faire une seule fois, environ 2 minutes. La clé permet seulement de lancer la synchro, rien d\'autre, et reste sur ce téléphone.</p>' +
+      '<p class="sub">À faire une seule fois, environ 2 minutes. La clé sert à lancer la synchro et à partager tes ressentis et tes notes. Elle ne touche que ce dépôt et reste sur cet appareil.</p>' +
       '<ol>' + STEPS.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ol>' +
       '<form class="gh-form"><label for="ghKey" class="sub">Ta clé GitHub</label>' +
       '<input id="ghKey" name="k" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…">' +
@@ -65,6 +65,8 @@
     });
     setTimeout(function () { var i = bg.querySelector('#ghKey'); if (i) i.focus(); }, 50);
   };
+
+  window.openGhSetup = function () { openSetup(); };
 
   // ----- Launch the sync and wait for the new data -----
   var since = function () { return (window.GARMIN_DATA && window.GARMIN_DATA.fetchedAt) || ''; };
