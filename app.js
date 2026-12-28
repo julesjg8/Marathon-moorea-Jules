@@ -1336,6 +1336,8 @@ if (ro.mi != null) app.querySelectorAll('.cal-month').forEach((m) => { m.hidden 
 requestAnimationFrame(() => window.scrollTo(0, ro.y || 0)); } } catch (err) { /* private mode */ }
 window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (NAV.some(([k]) => k === h)) setTab(h); });
 drawCharts(true);
+// L'appli installée reste ouverte en arrière-plan : si le jour a changé, on recharge au retour (sauf pendant une saisie ou une fenêtre ouverte).
+document.addEventListener('visibilitychange', () => { if (document.hidden || dayKey(new Date()) === dayKey(today) || document.querySelector('.kt-voile') || /^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName)) return; location.reload(); });
 K.autoNews(NEWS, { seen: lsGet('newsSeen', ''), setSeen: (v) => lsSet('newsSeen', v), known: !!window.APP_KNOWN, base: '1.19' });
 })();
 // Tuto montre : carrousel (Précédent / Suivant, glisser) et choix Garmin / Apple Watch.

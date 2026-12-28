@@ -53,7 +53,7 @@
 })();
 </script>
 <link rel="stylesheet" href="styles.css?v=20261227a">
-<link rel="preload" href="app.js?v=20261227a" as="script">
+<link rel="preload" href="app.js?v=20261227b" as="script">
 </head>
 <body>
 <div id="app"><div class="boot"><span class="spinner"></span>Chargement de tes données…</div></div>
@@ -89,7 +89,7 @@
     window.GARMIN_DATA_MISSING = true;
   }).then(function () { return Promise.all([window.GP_READY, window.FEEL_READY, window.PRIV_READY.then(window.Vault.open)]); }).then(function () {
     var s = document.createElement('script');
-    s.src = 'app.js?v=20261227a';
+    s.src = 'app.js?v=20261227b';
     s.onerror = function () { fail('Le fichier app.js n\'a pas pu être chargé.'); };
     document.body.appendChild(s);
   });
