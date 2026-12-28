@@ -128,101 +128,39 @@ if ($errors.Count -gt 0 -or $acts.Count -eq 0) {
   exit 1
 }
 
-# --- Laps: rebuilt from the per-second detail of each run -------------------
-# The API has no lap endpoint, so laps are cut from the time series: a lap ends when the
-# pace changes by more than 15 % for 30 s (start or end of a repetition) or after 1 km.
-# Same shape as data/laps.js: [seconds, metres, avg HR, max HR, ascent in metres].
+# --- Laps: read from the original watch file of each run -------------------
+# Garmin closed the "details" page on 17 December 2026 (HTTP 404). The original file is still
+# available: scripts/fit_laps.py reads its laps, [seconds, metres, avg HR, max HR, ascent in metres].
 # Laps already present in the previous data.json are reused, so only new runs are fetched.
 $LAPS_VERSION = 1
 $LAPS_DAYS = 180
-$BIN = 5          # seconds per bin
-$AHEAD = 6        # bins looked ahead (30 s)
 
 function Get-Laps([string]$id) {
-  $d = Get-Json "/activity-service/activity/$id/details?maxChartSize=2000"
-  if (-not $d -or -not $d.activityDetailMetrics) { return $null }
-  $ix = @{}
-  foreach ($m in $d.metricDescriptors) { $ix[[string]$m.key] = [int]$m.metricsIndex }
-  if (-not ($ix.ContainsKey('sumDuration') -and $ix.ContainsKey('sumDistance'))) { return $null }
-  $iT = $ix['sumDuration']; $iD = $ix['sumDistance']
-  $iH = -1; if ($ix.ContainsKey('directHeartRate')) { $iH = $ix['directHeartRate'] }
-  $iE = -1; if ($ix.ContainsKey('directElevation')) { $iE = $ix['directElevation'] }
-
-  # Clean samples, strictly increasing in time
-  $ts = New-Object 'System.Collections.Generic.List[double]'
-  $ds = New-Object 'System.Collections.Generic.List[double]'
-  $hs = New-Object 'System.Collections.Generic.List[double]'
-  $es = New-Object 'System.Collections.Generic.List[double]'
-  $lastH = 0.0; $lastE = 0.0; $lastT = -1.0; $lastD = 0.0
-  foreach ($row in $d.activityDetailMetrics) {
-    $m = $row.metrics
-    if ($null -eq $m[$iT] -or $null -eq $m[$iD]) { continue }
-    $t = [double]$m[$iT]; $dist = [double]$m[$iD]
-    if ($t -le $lastT) { continue }
-    if ($dist -lt $lastD) { $dist = $lastD }
-    if ($iH -ge 0 -and $null -ne $m[$iH]) { $lastH = [double]$m[$iH] }
-    if ($iE -ge 0 -and $null -ne $m[$iE]) { $lastE = [double]$m[$iE] }
-    $ts.Add($t); $ds.Add($dist); $hs.Add($lastH); $es.Add($lastE)
-    $lastT = $t; $lastD = $dist
-  }
-  if ($ts.Count -lt 10) { return $null }
-
-  # Resample on a regular grid: cumulative distance (interpolated), HR and elevation (latest sample)
-  $nb = [int][Math]::Floor($ts[$ts.Count - 1] / $BIN)
-  if ($nb -lt 6) { return $null }
-  $D = New-Object 'double[]' ($nb + 1); $H = New-Object 'double[]' ($nb + 1); $E = New-Object 'double[]' ($nb + 1)
-  $j = 0
-  for ($k = 0; $k -le $nb; $k++) {
-    $t = $k * $BIN
-    while ($j -lt $ts.Count - 2 -and $ts[$j + 1] -lt $t) { $j++ }
-    $t0 = $ts[$j]; $t1 = $ts[$j + 1]
-    if ($t -le $t0) { $D[$k] = $ds[$j] }
-    elseif ($t -ge $t1) { $D[$k] = $ds[$j + 1] }
-    else { $D[$k] = $ds[$j] + ($ds[$j + 1] - $ds[$j]) * ($t - $t0) / ($t1 - $t0) }
-    $n = $j; if ($t -ge $t1) { $n = $j + 1 }
-    $H[$k] = $hs[$n]; $E[$k] = $es[$n]
-  }
-
-  # Greedy segmentation
-  $laps = New-Object System.Collections.ArrayList
-  $start = 0
-  $close = {
-    param($a, $b)
-    $lapT = ($b - $a) * $BIN; $lapD = $D[$b] - $D[$a]
-    $sumH = 0.0; $maxH = 0.0; $asc = 0.0; $prevE = $E[$a]
-    for ($q = $a + 1; $q -le $b; $q++) {
-      $sumH += $H[$q]; if ($H[$q] -gt $maxH) { $maxH = $H[$q] }
-      if ((($q - $a) % 6) -eq 0 -or $q -eq $b) { if ($E[$q] -gt $prevE) { $asc += $E[$q] - $prevE }; $prevE = $E[$q] }
-    }
-    [void]$laps.Add([object[]]@([Math]::Round($lapT, 1), [int][Math]::Round($lapD), [int][Math]::Round($sumH / ($b - $a)), [int][Math]::Round($maxH), [int][Math]::Round($asc)))
-  }
-  $k = 1
-  while ($k -lt $nb) {
-    $lapT = ($k - $start) * $BIN; $lapD = $D[$k] - $D[$start]
-    $cut = -1
-    if ($lapD -ge 1000) { $cut = $k }
-    elseif ($lapT -ge 30) {
-      $lapV = $lapD / $lapT
-      $end = [Math]::Min($nb, $k + $AHEAD)
-      $aheadV = ($D[$end] - $D[$k]) / (($end - $k) * $BIN)
-      # Standing or walking on both sides (under 1.2 m/s): one single recovery lap, no cut
-      $bothSlow = ($lapV -lt 1.2 -and $aheadV -lt 1.2)
-      if (-not $bothSlow -and ($end - $k) -ge 3 -and [Math]::Abs($aheadV - $lapV) -gt 0.15 * [Math]::Max($lapV, 0.8)) {
-        # Put the cut on the sharpest speed jump inside the look-ahead window
-        $bestJ = $k; $bestJump = -1.0
-        for ($q = $k; $q -lt $end; $q++) {
-          $before = ($D[$q] - $D[[Math]::Max($start, $q - 2)]) / (($q - [Math]::Max($start, $q - 2)) * $BIN)
-          $after = ($D[[Math]::Min($nb, $q + 2)] - $D[$q]) / (([Math]::Min($nb, $q + 2) - $q) * $BIN)
-          $jump = [Math]::Abs($after - $before)
-          if ($jump -gt $bestJump) { $bestJump = $jump; $bestJ = $q }
-        }
-        $cut = $bestJ
+  $endpoint = "/download-service/files/activity/$id"
+  $zip = Join-Path ([IO.Path]::GetTempPath()) "garmin-$id.zip"
+  try {
+    for ($try = 1; $try -le 3; $try++) {
+      try {
+        Invoke-WebRequest -UseBasicParsing -Uri ($base + $endpoint) -Headers @{ Authorization = "Bearer $token" } -TimeoutSec 60 -OutFile $zip
+        break
+      } catch {
+        $code = $null; if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
+        if ($try -eq 3 -or ($code -ge 400 -and $code -lt 500 -and $code -ne 429)) { throw "HTTP $code" }
+        Start-Sleep -Seconds (5 * $try)
       }
     }
-    if ($cut -gt $start) { & $close $start $cut; $start = $cut; $k = $cut + 1 } else { $k++ }
+    $json = & python3 (Join-Path $PSScriptRoot 'fit_laps.py') $zip
+    if ($LASTEXITCODE -ne 0 -or -not $json) { throw 'unreadable file' }
+    $l = ConvertFrom-Json -NoEnumerate -InputObject ([string]$json)
+    if (@($l).Count -eq 0) { return $null }
+    return , $l
+  } catch {
+    [void]$errors.Add("$endpoint ($($_.Exception.Message))")
+    Write-Host "  warning: $endpoint failed ($($_.Exception.Message))"
+    return $null
+  } finally {
+    Remove-Item $zip -Force -ErrorAction SilentlyContinue
   }
-  if ($nb -gt $start) { & $close $start $nb }
-  return , $laps.ToArray()
 }
 
 Write-Host 'Laps...'
