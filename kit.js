@@ -30,6 +30,14 @@ const CSS = String.raw`
 @keyframes kt-a{from{opacity:0}}@keyframes kt-u{from{transform:translateY(40px)}}@media(prefers-reduced-motion:reduce){.kt-voile,.kt-feu{animation:none}}
 .kt-nv{display:flex;gap:12px;align-items:center}.kt-nv .kt-m{line-height:1.3}.kt-hv{border-top:1px solid var(--border);padding:10px 0}.kt-go{min-height:48px;border-radius:12px;border:0;background:var(--accent);color:#fff;font:650 16px system-ui,-apple-system,sans-serif;cursor:pointer}.kt-old{min-height:44px;border-radius:12px;border:1px solid var(--border);background:none;color:var(--text);font:600 15px system-ui,-apple-system,sans-serif;cursor:pointer}
 .kt-o:focus-visible,.kt-go:focus-visible,.kt-old:focus-visible{outline:3px solid var(--accent-ink);outline-offset:2px}
+.kt-bl{--h:132px;display:grid;gap:8px;width:100%;min-width:0;--mut:var(--muted)}.kt-bl .hd>b{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:14px;font-weight:650;color:var(--text)}.kt-bl .hd small{font-size:12px;font-weight:400;color:var(--muted)}.kt-bl .hd span,.kt-bl .lg{font-size:12px;color:var(--text-2)}
+.kt-bl .ch{position:relative;margin-left:34px;height:var(--h);margin-top:8px}.kt-bl .g{position:absolute;left:0;right:0;height:1px;background:var(--grid)}.kt-bl .g i{position:absolute;right:calc(100% + 8px);top:-8px;font:12px/16px system-ui,-apple-system,sans-serif;color:var(--muted);font-variant-numeric:tabular-nums}.kt-bl .g.z{background:var(--axis,var(--border))}
+.kt-bl .cs{position:absolute;inset:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}.kt-bl .cs button{position:relative;height:100%;min-width:0;min-height:0;padding:0;border:0;border-radius:0;background:none;color:inherit;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}.kt-bl .cs button:disabled{cursor:default;opacity:1}
+.kt-bl .bd{position:absolute;left:0;right:0;background:color-mix(in srgb,var(--mut) 13%,transparent);border-block:1.5px dashed var(--mut);pointer-events:none}
+.kt-bl .ba{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:min(72%,22px);border-radius:5px 5px 0 0;background:linear-gradient(to bottom,var(--k),color-mix(in srgb,var(--k) 18%,transparent)) bottom/100% var(--h) no-repeat}.kt-bl .ba.v{height:6px;background:var(--axis,var(--border));border-radius:3px 3px 0 0}.kt-bl [aria-pressed=true] .ba{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--text)}
+.kt-bl .xs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin-left:34px;text-align:center;font:12px/16px system-ui,-apple-system,sans-serif;color:var(--muted);font-variant-numeric:tabular-nums}.kt-bl .xs b{color:var(--text);font-weight:650}
+.kt-bl .tp{display:none;position:absolute;z-index:3;width:max-content;padding:8px 10px;border-radius:8px;border:1px solid var(--axis,var(--border));background:var(--tip-bg,var(--surface));color:var(--text-2);font:12px/1.4 system-ui,-apple-system,sans-serif;text-align:left;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.18)}.kt-bl .tp b{display:block;color:var(--text)}.kt-bl .tp.l{left:0}.kt-bl .tp.r{right:0}.kt-bl .tp.c{left:50%;transform:translateX(-50%)}.kt-bl [aria-pressed=true] .tp{display:block}@media(hover:hover){.kt-bl .cs:not(:has([aria-pressed=true])) button:hover .tp{display:block}}
+.kt-bl .lg{display:flex;flex-wrap:wrap;gap:4px 14px}.kt-bl .lg span{display:inline-flex;align-items:center;gap:6px}.kt-bl .lg i{width:10px;height:10px;border-radius:3px;background:var(--k)}.kt-bl .lg i.d{width:16px;height:0;border-radius:0;background:none;border-top:2px dashed var(--mut)}.kt-bl button:focus-visible{outline:2px solid var(--accent-ink);outline-offset:1px;border-radius:6px}
 `;
 const st = document.createElement('style'); st.textContent = CSS; document.head.append(st);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -142,12 +150,6 @@ if (a === 'del') { if (!b.dataset.ok) { b.dataset.ok = '1'; b.textContent = 'Con
 s.pairs = s.pairs.filter((p) => p.id !== id); Object.values(s.of).forEach((v) => { if (v[0] === id) v[0] = 0; }); if (s.cur === id) s.cur = s.pairs.length ? s.pairs[s.pairs.length - 1].id : 0; if (!s.pairs.length) { s.of = {}; s.pre = []; open = ''; } save(s); draw(); } }); };
 return { sync, bind, worn }; };
 
-// ---------- Notes : mots rapides ajoutés ou retirés du texte ----------
-const WORDS = [['Mollet', 'mal au mollet'], ['Chaleur', 'il faisait chaud'], ['Ventre', 'mal au ventre'], ['Mal dormi', 'mal dormi'], ['Super jambes', 'super jambes']];
-const parts = (t) => t.split(',').map((x) => x.trim()).filter(Boolean), hasW = (t, w) => parts(t).some((x) => x.toLowerCase() === w);
-const wordsHtml = (id, txt) => `<div class="kt-w" role="group" aria-label="Mots rapides">${WORDS.map(([l, w], i) => `<button type="button" class="kt-o" data-ktw="${esc(id)}" data-w="${i}" aria-pressed="${hasW(txt, w)}">${l}</button>`).join('')}</div>`;
-const wordToggle = (txt, i) => { const w = WORDS[i][1]; let p = parts(txt); p = hasW(txt, w) ? p.filter((x) => x.toLowerCase() !== w) : [...(txt.trim() ? [txt.trim().replace(/,\s*$/, '')] : []), w]; const s = p.join(', '); return s && s[0].toUpperCase() + s.slice(1); };
-
 // ---------- Quoi de neuf ----------
 // news = [{ v, d, items: [[icône, titre, texte]], more, fix, old }], de la plus récente à la plus ancienne. Une version « 1.x.y » n'y figure pas.
 const cmp = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); return x[0] - y[0] || x[1] - y[1]; };
@@ -163,7 +165,23 @@ el.addEventListener('click', (e) => { if (e.target === el || e.target.closest('.
 // Une seule fois par version. Nouvel utilisateur (known = false) : on retient la version, sans message.
 const autoNews = (news, { seen, setSeen, known, base }) => { const v = news[0].v; if (seen === v) return; setSeen(v); if (!known) return; const from = seen || base; if (cmp(v, from) > 0) openNews(news, from); };
 
-const wordOn = (txt, i) => hasW(txt, WORDS[i][1]);
-
-return { esc, ICN, VV, icon, MEDAL, calm, ptOf, fete, gauge, recap, recapImage, shareRecap, frise, shoes, wordsHtml, wordToggle, wordOn, openNews, autoNews };
+// ---------- Blocs d'une séance ----------
+// Un par barre, dans le style des autres graphiques (barre haute = plus vite, cible en pointillés).
+// v : temps de chaque bloc en secondes (0 = vide) ; lo, hi : cible (nombre, ou un par bloc), facultative ; u : unité (« /km » ou rien).
+// tol : marge acceptée autour de la cible ; tip(i) : lignes de la bulle ; sel : barre ouverte ; act : attributs du bouton d'une barre (sinon la bulle s'ouvre toute seule).
+const mss = (x) => { x = Math.round(x); return `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`; };
+const blocs = ({ v, lo, hi, tol = .5, u = '', tip, sel = -1, act, k = 'var(--accent)', title = 'Tes blocs', avg }) => {
+const n = v.length, L = (i) => (Array.isArray(lo) ? lo[i] : lo), H = (i) => (Array.isArray(hi) ? hi[i] : hi), tg = lo != null, ok = v.filter((x) => x > 0);
+const inn = (i) => !tg || (v[i] >= L(i) - tol && v[i] <= H(i) + tol), all = [...ok, ...(tg ? v.flatMap((_, i) => [L(i), H(i)]) : [])]; if (!all.length) all.push(60, 120);
+const a = Math.min(...all), b = Math.max(...all), st = [2, 5, 10, 15, 20, 30, 60, 120, 300].find((x) => (b - a) / x <= 2.6) || 600, top = Math.floor((a - st * .15) / st) * st, bot = Math.ceil((b + st * .5) / st) * st, y = (x) => (bot - x) / (bot - top) * 100;
+const ticks = []; for (let x = top; x <= bot; x += st) ticks.push(x);
+const few = n <= 6, one = tg && !Array.isArray(lo), good = v.filter((x, i) => x > 0 && inn(i)).length, m = avg != null ? avg : ok.reduce((s, x) => s + x, 0) / (ok.length || 1);
+return `<div class="kt-bl" style="--k:${k}"><div class="hd"><b>${title}<small>haut = plus vite</small></b><span>${ok.length ? `Moyenne ${mss(m)}${u}${tg ? ` · ${good} sur ${ok.length} dans la cible` : ''}` : 'Rien de rempli pour l\'instant'}</span></div>
+<div class="ch">${ticks.map((x) => `<div class="g${x === bot ? ' z' : ''}" style="bottom:${y(x)}%"><i>${mss(x)}</i></div>`).join('')}${one ? `<div class="bd" style="bottom:${y(hi)}%;height:${y(lo) - y(hi)}%"></div>` : ''}
+<div class="cs">${v.map((x, i) => { const t = x > 0 && tip ? tip(i) : null, h = Math.max(3, y(x)); return `<button type="button" ${act ? act(i) : 'data-ktb'} aria-pressed="${i === sel}" aria-label="Bloc ${i + 1}${x > 0 ? ` : ${mss(x)}${u}${inn(i) ? '' : ', hors cible'}` : ', vide'}">${tg && !one ? `<span class="bd" style="bottom:${y(H(i))}%;height:${y(L(i)) - y(H(i))}%"></span>` : ''}<span class="ba${x > 0 ? '' : ' v'}"${x > 0 ? ` style="height:${h}%"` : ''}></span>${t ? `<span class="tp ${i < n / 3 ? 'l' : i >= n * 2 / 3 ? 'r' : 'c'}" style="bottom:calc(${Math.min(h, 62)}% + 8px)"><b>Bloc ${i + 1}</b>${t.map((z) => `<span style="display:block">${z}</span>`).join('')}</span>` : ''}</button>`; }).join('')}</div></div>
+<div class="xs" aria-hidden="true">${v.map((x, i) => `<span>${few && x > 0 ? `<b>${mss(x)}</b>` : i + 1}</span>`).join('')}</div>
+<div class="lg"><span><i></i>${u ? 'Allure du bloc' : 'Temps du bloc'}</span>${tg ? `<span><i class="d"></i>Cible${one ? ` ${mss(lo)} à ${mss(hi)}` : ' de chaque bloc'}</span>` : ''}</div></div>`; };
+document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-ktb]'), on = b && b.getAttribute('aria-pressed') === 'true';
+document.querySelectorAll('[data-ktb][aria-pressed=true]').forEach((x) => x.setAttribute('aria-pressed', 'false')); if (b && !on) b.setAttribute('aria-pressed', 'true'); });
+return { esc, ICN, VV, icon, MEDAL, calm, ptOf, fete, gauge, recap, recapImage, shareRecap, frise, shoes, blocs, openNews, autoNews };
 })();

@@ -169,6 +169,11 @@ const isWork = new Set(work);
 if (work.length) {
 const t = sumT(work);
 facts.work = { t, pace: paceOf(work), hr: tw(work, (l) => l.hr), sustained: t / work.length >= 170 };
+// Un bloc = des tours de travail qui se suivent (la montre coupe aussi tous les kilomètres).
+const bl = []; laps.forEach((l, i) => { if (!isWork.has(l)) return; if (i && isWork.has(laps[i - 1])) bl[bl.length - 1].push(l); else bl.push([l]); });
+if (paced.length > 1) facts.blocks = bl.map((ls) => ({ t: sumT(ls), d: ls.reduce((a, l) => a + l.d, 0), pace: paceOf(ls), hr: tw(ls, (l) => l.hr) }));
+const ms = paced.map((x) => (x.dur.type === 'time' ? 0 : x.dur.m));
+facts.goal = { fast: Math.min(...paced.map((x) => x.target.fast)), slow: Math.max(...paced.map((x) => x.target.slow)), m: ms.every((m) => m === ms[0]) ? ms[0] : 0 };
 }
 
 // 2. Allure
@@ -224,7 +229,7 @@ else if (session.type === 'easy') add('Footing', l);
 else if (session.type === 'long' && start >= 600 && l.pace < 600) add('Endurance active', l);
 });
 }
-const gs = [...groups].map(([name, g]) => ({ name, b: g.b, w: g.w, pace: paceOf(g.ls), t: sumT(g.ls), hr: tw(g.ls, (l) => l.hr), fit: tw(g.ls, (l) => bandFit(l.hr, g.b)) }));
+const gs = [...groups].map(([name, g]) => ({ name, b: g.b, w: g.w, pace: paceOf(g.ls), t: sumT(g.ls), hr: tw(g.ls, (l) => l.hr), fit: tw(g.ls, (l) => bandFit(l.hr, g.b)), up: sumT(g.ls.filter((l) => g.b.hi && l.hr > g.b.hi)), low: sumT(g.ls.filter((l) => g.b.lo && l.hr < g.b.lo)) }));
 groupList = gs;
 if (gs.length) {
 // Les blocs de travail comptent double : ce sont eux qui font la séance.
@@ -232,7 +237,7 @@ const T = gs.reduce((s, g) => s + g.t * g.w, 0);
 const fit = gs.reduce((s, g) => s + g.fit * g.t * g.w, 0) / T;
 const worst = gs.slice().sort((a, b) => a.fit - b.fit)[0];
 const txt = gs.map((g) => `${stepLabel[g.name] || g.name.toLowerCase()} à ${Math.round(g.hr)} bpm (cible ${g.b.txt})`).join(' · ')
-+ (worst.fit < 0.8 ? (worst.b.hi && worst.hr > worst.b.hi ? ' : trop haut, l\'effort était plus dur que prévu' : ' : trop bas, effort trop retenu') : '');
++ (worst.fit < 0.8 ? (worst.b.hi && worst.hr > worst.b.hi ? ' : trop haut, l\'effort était plus dur que prévu' : worst.b.lo && worst.hr < worst.b.lo ? ' : trop bas, effort trop retenu' : worst.up >= worst.low ? ` : bonne moyenne, mais une partie au-dessus de ${worst.b.hi} bpm` : ` : bonne moyenne, mais une partie sous ${worst.b.lo} bpm`) : '');
 parts.push({ key: 'heart', name: 'Cardio', pts: 25 * fit, max: 25, txt });
 } else if (zoneTot) {
 if (!laps.length) approx = true;

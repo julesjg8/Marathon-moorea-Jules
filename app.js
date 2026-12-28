@@ -346,7 +346,7 @@ return `<div class="log-g"><p class="kt-b">Tes gels sur ${hMin(sec)}</p><div cla
 ${g.n ? `<div class="kt-w g" role="group" aria-label="Digestion des gels">${GELV.map(([k, l]) => `<button type="button" class="kt-o" data-gelv="${i}" data-v="${k}" aria-pressed="${g.v === k}">${l}</button>`).join('')}</div>` : ''}
 ${b || g.v ? `<div class="log-j"><p class="kt-b">Pour le jour J</p><p class="kt-m">${b ? `Le plus que tu as bien supporté : ${plur(b.n, 'gel')} en ${hMin(b.sec)}.` : 'À refaire sur une prochaine sortie longue avant de décider.'}</p></div>` : ''}</div>`; };
 const logBody = (s, i) => { const n = notes[feelKey(s)] || '';
-return `<p class="kt-m">Ta note, ou un mot rapide</p><textarea class="log-n" data-note="${i}" rows="1" maxlength="500" placeholder="Ajouter une note" aria-label="Ta note sur la séance">${esc(n)}</textarea>${K.wordsHtml(i, n)}${gelHtml(s, i)}`; };
+return `<p class="kt-m">Ta note</p><textarea class="log-n" data-note="${i}" rows="1" maxlength="500" placeholder="Ajouter une note" aria-label="Ta note sur la séance">${esc(n)}</textarea>${gelHtml(s, i)}`; };
 const logHtml = (s, i) => { if (!s.run || s.type === 'race') return '';
 if (s.date >= curWeek.monday) return `<div class="log" data-log="${i}">${logBody(s, i)}</div>`;
 const n = notes[feelKey(s)], g = gels[feelKey(s)];
@@ -387,6 +387,11 @@ pendingMove = { r, commit, s };
 const h = MK.html(r, typeLabel[s.type], to);
 if (!h) { commit(); saveMoves(); return; }
 box.innerHTML = h; box.hidden = false; };
+// Séance à blocs : une barre par répétition, tirée des tours de la montre. Blocs en mètres : temps ramené à la distance prévue ; en minutes : allure au km. Marge de 3 s/km, comme dans la note.
+const blocHtml = (s) => { const f = s.run && s.score ? s.score.facts : {}, b = f.blocks || [], g = f.goal; if (b.length < 2 || !g) return '';
+const m = g.m && b.every((x) => Math.abs(x.d / g.m - 1) < 0.06) ? g.m : 0, c = m / 1000 || 1;
+return `<div class="s-bl">${K.blocs({ v: b.map((x) => x.pace * c), lo: g.fast * c, hi: g.slow * c, tol: 3 * c, u: m ? '' : '/km', k: typeColor[s.type], avg: f.work.pace * c,
+tip: (i) => [m ? `${mmss(b[i].pace * c)} · ${fmtPace(b[i].pace)}/km` : `${fmtPace(b[i].pace)}/km · ${mmss(b[i].t)}`, `${fmt0(b[i].hr)} bpm`] })}</div>`; };
 const sessionCard = (s, forceOpen) => {
 const i = allSessions.indexOf(s);
 const isNext = s === nextSession;
@@ -413,6 +418,7 @@ ${status}
 ${scoreBadge}
 ${hasSteps ? `<span class="s-more">${sc ? 'Analyse et étapes de la séance' : 'Étapes de la séance'}</span>` : ''}
 </button>
+${blocHtml(s)}
 ${feelHtml(s, i)}
 ${logHtml(s, i)}
 ${moveHtml(s, i)}
@@ -856,6 +862,7 @@ shoeBox.sync(runs.map((r) => ({ id: `g${r.activityId}`, km: Math.round(km(r.dist
 const shoeWorn = shoeBox.worn()[0];
 // Nouveautés affichées une fois après une mise à jour. Une petite correction (1.20.1) ne s'ajoute pas ici.
 const NEWS = [
+{ v: '1.22', d: '27 déc.', items: [['s', 'Tes blocs, un par un', 'Le temps de chaque répétition, lu dans ta montre : dans Plan']], more: 'les mots rapides disparaissent de tes notes', old: 'Le temps de chaque bloc sur tes séances' },
 { v: '1.21', d: '20 déc.', items: [['t', 'Carnet partagé', 'Tes notes sur tous tes appareils, avec un code secret : dans Données']], old: 'Carnet partagé avec un code secret' },
 { v: '1.20', d: '20 déc.', items: [['t', 'Bilan de la semaine', 'Chaque dimanche soir, à partager'], ['f', 'Compteur de chaussures', 'Dans Données, avec une alerte d\'usure'], ['l', 'Frise de ta prépa', 'Dans Plan, tout le chemin vers la course']], more: 'objectif en fourchette, notes de séance, carnet de gels, check-list dès J-14' },
 { v: '1.19', d: '17 déc.', old: 'Graphiques en dégradé' }, { v: '1.18', d: '13 déc.', old: 'Cœur comparé à tes sorties précédentes, cibles cardio par bloc' },
@@ -1008,7 +1015,7 @@ ${recHtml}
 <div class="legend">${PHASES.map(([, l, c]) => `<span><span class="sw" style="background:${V(c)}"></span>${l === 'Éveillé' ? 'Éveil' : l}</span>`).join('')}${slRest.some((v) => v != null) ? `<span><span class="sw" style="background:${V('axis')}"></span>Sans détail</span>` : ''}</div></div>
 </div>
 </details>
-<footer data-tab="all"><span>Données Garmin du ${fetchedTxt}${(D.errors || []).length ? ' · ' + D.errors.length + ' source(s) en erreur' : ''}</span><span>Mise à jour automatique à 9 h et 20 h, ou avec le bouton de synchro</span><button type="button" class="news-b" data-news>Quoi de neuf · 1.21</button></footer>
+<footer data-tab="all"><span>Données Garmin du ${fetchedTxt}${(D.errors || []).length ? ' · ' + D.errors.length + ' source(s) en erreur' : ''}</span><span>Mise à jour automatique à 9 h et 20 h, ou avec le bouton de synchro</span><button type="button" class="news-b" data-news>Quoi de neuf · 1.22</button></footer>
 </main>`;
 setTimeout(() => app.classList.add('settled'), 1500); // ends the entrance animations for good (see styles.css)
 const reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -1280,8 +1287,6 @@ if (sb && recapW) { K.shareRecap(recapW, 'Prépa Marathon', sb); return; }
 const ck = t.closest('[data-ck]');
 if (ck) { const n = Number(ck.dataset.ck), pt = K.ptOf(e, ck); checked.has(n) ? checked.delete(n) : checked.add(n); lsSet('check', [...checked]);
 const box = document.getElementById('check'); box.innerHTML = checkHtml(); box.querySelector(`[data-ck="${n}"]`).focus({ preventScroll: true }); if (checked.size === CHECK.length) K.fete(pt); return; }
-const kw = t.closest('[data-ktw]');
-if (kw) { const i = Number(kw.dataset.ktw), k = feelKey(allSessions[i]), v = K.wordToggle(notes[k] || '', Number(kw.dataset.w)); if (v) notes[k] = v; else delete notes[k]; lsSet('notes', notes); logRefresh(i, kw, `[data-w="${kw.dataset.w}"]`); return; }
 const gb = t.closest('[data-gel],[data-gelv]');
 if (gb) { const i = Number(gb.dataset.gel ?? gb.dataset.gelv), s = allSessions[i], k = feelKey(s), g = { n: 0, ...gels[k], sec: s.run.duration };
 if (gb.dataset.gel != null) g.n = Math.max(0, Math.min(6, g.n + Number(gb.dataset.d))); else g.v = g.v === gb.dataset.v ? null : gb.dataset.v;
@@ -1318,7 +1323,7 @@ if (head && !head.disabled) openSteps(head, head.getAttribute('aria-expanded') !
 function logRefresh(i, from, sel) { const here = from && from.closest('[data-log]'); app.querySelectorAll(`[data-log="${i}"]`).forEach((b) => { b.innerHTML = logBody(allSessions[i], i); fitNote(b.querySelector('.log-n')); if (b === here && sel) { const f = b.querySelector(sel); if (f && !f.disabled) f.focus({ preventScroll: true }); } }); }
 function fitNote(n) { if (!n || !n.offsetParent) return; n.style.height = 'auto'; n.style.height = `${n.scrollHeight + 2}px`; }
 app.addEventListener('input', (e) => { const n = e.target.closest('.log-n'); if (!n) return; const i = Number(n.dataset.note), k = feelKey(allSessions[i]); if (n.value.trim()) notes[k] = n.value; else delete notes[k]; lsSet('notes', notes); fitNote(n); });
-app.addEventListener('change', (e) => { const n = e.target.closest('.log-n'); if (!n) return; const i = Number(n.dataset.note); app.querySelectorAll(`[data-log="${i}"]`).forEach((b) => { b.querySelector('.log-n').value = n.value; b.querySelectorAll('[data-ktw]').forEach((w) => w.setAttribute('aria-pressed', String(K.wordOn(n.value, Number(w.dataset.w))))); }); });
+app.addEventListener('change', (e) => { const n = e.target.closest('.log-n'); if (!n) return; const i = Number(n.dataset.note); app.querySelectorAll(`[data-log="${i}"]`).forEach((b) => { b.querySelector('.log-n').value = n.value; }); });
 app.addEventListener('focusin', (e) => { if (e.target.classList.contains('log-n')) fitNote(e.target); });
 shoeBox.bind(document.getElementById('shoes'));
 if (window.Vault) window.Vault.bind(document.getElementById('vault'));
